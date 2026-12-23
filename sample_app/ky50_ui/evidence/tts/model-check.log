@@ -1,0 +1,777 @@
+LOAD model=enc ms=12.923
+MEM stage=enc rss_kb=4696 hwm_kb=4784 available_kb=68124 ion_used_bytes=11104256
+LOAD model=dec ms=15.824
+MEM stage=dec rss_kb=5012 hwm_kb=5504 available_kb=67760 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.202
+MEM stage=voc4 rss_kb=5268 hwm_kb=6220 available_kb=67424 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=204.8 rc=1
+PASS prompt=0 samples=16200 peak=16319
+LOAD model=enc ms=12.512
+MEM stage=enc rss_kb=4712 hwm_kb=4800 available_kb=68068 ion_used_bytes=11104256
+LOAD model=dec ms=15.527
+MEM stage=dec rss_kb=5032 hwm_kb=5524 available_kb=67704 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.306
+MEM stage=voc4 rss_kb=5288 hwm_kb=6240 available_kb=67368 ion_used_bytes=15118336
+TTS Mandarin frames=206 pcm=6f678e1f
+TTS segments=1 samples=61800
+TTS synthesis_ms=373.3 rc=1
+PASS prompt=1 samples=61800 peak=19711
+TTS cancelled
+TTS synthesis_ms=54.1 rc=-5
+TTS English samples=22560 gain=5.23 peak=20306
+TTS segments=1 samples=22560
+TTS synthesis_ms=13.2 rc=1
+PASS prompt=2 samples=22560 peak=20305
+LOAD model=enc ms=11.994
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=67984 ion_used_bytes=11104256
+LOAD model=dec ms=15.940
+MEM stage=dec rss_kb=5032 hwm_kb=5524 available_kb=67592 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.590
+MEM stage=voc4 rss_kb=5288 hwm_kb=6240 available_kb=67284 ion_used_bytes=15118336
+TTS Mandarin frames=95 pcm=3a9a35f9
+TTS English samples=11040 gain=4.83 peak=25155
+LOAD model=enc ms=11.500
+MEM stage=enc rss_kb=4700 hwm_kb=4788 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.775
+MEM stage=dec rss_kb=4972 hwm_kb=5464 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=18.708
+MEM stage=voc4 rss_kb=5260 hwm_kb=6212 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=47 pcm=2f543b34
+TTS segments=3 samples=56040
+TTS synthesis_ms=399.8 rc=1
+PASS prompt=3 samples=56040 peak=24927
+LOAD model=enc ms=10.616
+MEM stage=enc rss_kb=4712 hwm_kb=4800 available_kb=67984 ion_used_bytes=11104256
+LOAD model=dec ms=15.352
+MEM stage=dec rss_kb=5036 hwm_kb=5528 available_kb=67592 ion_used_bytes=13299712
+LOAD model=voc4 ms=18.387
+MEM stage=voc4 rss_kb=5288 hwm_kb=6240 available_kb=67256 ion_used_bytes=15118336
+TTS Mandarin frames=143 pcm=d7251b1e
+TTS segments=1 samples=42900
+TTS synthesis_ms=294.1 rc=1
+PASS prompt=4 samples=42900 peak=24959
+TTS English samples=24960 gain=5.74 peak=26435
+TTS segments=1 samples=24960
+TTS synthesis_ms=14.2 rc=1
+PASS prompt=5 samples=24960 peak=24949
+LOAD model=enc ms=12.076
+MEM stage=enc rss_kb=4740 hwm_kb=4828 available_kb=67928 ion_used_bytes=11104256
+LOAD model=dec ms=16.043
+MEM stage=dec rss_kb=4988 hwm_kb=5480 available_kb=67536 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.879
+MEM stage=voc4 rss_kb=5236 hwm_kb=6188 available_kb=67228 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=1679fc2d
+TTS English samples=16800 gain=4.85 peak=26219
+LOAD model=enc ms=12.063
+MEM stage=enc rss_kb=4732 hwm_kb=4820 available_kb=67844 ion_used_bytes=11104256
+LOAD model=dec ms=16.134
+MEM stage=dec rss_kb=5004 hwm_kb=5496 available_kb=67452 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.618
+MEM stage=voc4 rss_kb=5244 hwm_kb=6196 available_kb=67144 ion_used_bytes=15118336
+TTS Mandarin frames=78 pcm=8962fa4b
+TTS segments=3 samples=58800
+TTS synthesis_ms=367.0 rc=1
+PASS prompt=6 samples=58800 peak=24366
+LOAD model=enc ms=11.762
+MEM stage=enc rss_kb=4732 hwm_kb=4820 available_kb=67984 ion_used_bytes=11104256
+LOAD model=dec ms=16.134
+MEM stage=dec rss_kb=5004 hwm_kb=5496 available_kb=67592 ion_used_bytes=13299712
+LOAD model=voc4 ms=18.685
+MEM stage=voc4 rss_kb=5244 hwm_kb=6196 available_kb=67256 ion_used_bytes=15118336
+TTS Mandarin frames=69 pcm=12a1ab1d
+TTS segments=1 samples=20700
+TTS synthesis_ms=223.5 rc=1
+PASS prompt=7 samples=20700 peak=8575
+TTS English samples=29280 gain=5.77 peak=27689
+TTS segments=1 samples=29280
+TTS synthesis_ms=14.5 rc=1
+PASS prompt=8 samples=29280 peak=27688
+LOAD model=enc ms=10.871
+MEM stage=enc rss_kb=4740 hwm_kb=4828 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.044
+MEM stage=dec rss_kb=4988 hwm_kb=5480 available_kb=67536 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.540
+MEM stage=voc4 rss_kb=5236 hwm_kb=6188 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=186.2 rc=1
+SOAK n=1 rss_kb=5168 tmp_free_kb=21676
+LOAD model=enc ms=11.213
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.086
+MEM stage=dec rss_kb=4972 hwm_kb=5464 available_kb=67536 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.496
+MEM stage=voc4 rss_kb=5264 hwm_kb=6216 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=186.7 rc=1
+SOAK n=2 rss_kb=5168 tmp_free_kb=21676
+LOAD model=enc ms=11.401
+MEM stage=enc rss_kb=4728 hwm_kb=4816 available_kb=67928 ion_used_bytes=11104256
+LOAD model=dec ms=14.558
+MEM stage=dec rss_kb=4968 hwm_kb=5460 available_kb=67536 ion_used_bytes=13299712
+LOAD model=voc4 ms=18.507
+MEM stage=voc4 rss_kb=5248 hwm_kb=6200 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=184.1 rc=1
+SOAK n=3 rss_kb=5168 tmp_free_kb=21676
+LOAD model=enc ms=11.994
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=16.052
+MEM stage=dec rss_kb=4972 hwm_kb=5464 available_kb=67536 ion_used_bytes=13299712
+LOAD model=voc4 ms=18.476
+MEM stage=voc4 rss_kb=5264 hwm_kb=6216 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=187.7 rc=1
+SOAK n=4 rss_kb=5168 tmp_free_kb=21676
+LOAD model=enc ms=11.425
+MEM stage=enc rss_kb=4716 hwm_kb=4804 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=14.375
+MEM stage=dec rss_kb=4996 hwm_kb=5488 available_kb=67536 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.711
+MEM stage=voc4 rss_kb=5232 hwm_kb=6184 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=186.7 rc=1
+SOAK n=5 rss_kb=5168 tmp_free_kb=21676
+LOAD model=enc ms=12.495
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=16.250
+MEM stage=dec rss_kb=4968 hwm_kb=5460 available_kb=67536 ion_used_bytes=13299712
+LOAD model=voc4 ms=17.721
+MEM stage=voc4 rss_kb=5200 hwm_kb=6152 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=187.8 rc=1
+SOAK n=6 rss_kb=5168 tmp_free_kb=21676
+LOAD model=enc ms=10.394
+MEM stage=enc rss_kb=4744 hwm_kb=4832 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.034
+MEM stage=dec rss_kb=4996 hwm_kb=5488 available_kb=67536 ion_used_bytes=13299712
+LOAD model=voc4 ms=18.549
+MEM stage=voc4 rss_kb=5248 hwm_kb=6200 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=185.2 rc=1
+SOAK n=7 rss_kb=5168 tmp_free_kb=21676
+LOAD model=enc ms=11.530
+MEM stage=enc rss_kb=4648 hwm_kb=4700 available_kb=67928 ion_used_bytes=11104256
+LOAD model=dec ms=15.128
+MEM stage=dec rss_kb=4928 hwm_kb=5420 available_kb=67536 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.511
+MEM stage=voc4 rss_kb=5144 hwm_kb=6096 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=188.3 rc=1
+SOAK n=8 rss_kb=5168 tmp_free_kb=21676
+LOAD model=enc ms=9.823
+MEM stage=enc rss_kb=4728 hwm_kb=4816 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=13.350
+MEM stage=dec rss_kb=4968 hwm_kb=5460 available_kb=67536 ion_used_bytes=13299712
+LOAD model=voc4 ms=17.645
+MEM stage=voc4 rss_kb=5248 hwm_kb=6200 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=177.3 rc=1
+SOAK n=9 rss_kb=5168 tmp_free_kb=21676
+LOAD model=enc ms=9.923
+MEM stage=enc rss_kb=4712 hwm_kb=4800 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=13.599
+MEM stage=dec rss_kb=5032 hwm_kb=5524 available_kb=67536 ion_used_bytes=13299712
+LOAD model=voc4 ms=17.910
+MEM stage=voc4 rss_kb=5288 hwm_kb=6240 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=178.2 rc=1
+SOAK n=10 rss_kb=5168 tmp_free_kb=21672
+LOAD model=enc ms=11.675
+MEM stage=enc rss_kb=4648 hwm_kb=4700 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=14.972
+MEM stage=dec rss_kb=4928 hwm_kb=5420 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.315
+MEM stage=voc4 rss_kb=5144 hwm_kb=6096 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=186.9 rc=1
+SOAK n=11 rss_kb=5168 tmp_free_kb=21672
+LOAD model=enc ms=11.315
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=14.036
+MEM stage=dec rss_kb=4968 hwm_kb=5460 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=17.833
+MEM stage=voc4 rss_kb=5200 hwm_kb=6152 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=182.1 rc=1
+SOAK n=12 rss_kb=5168 tmp_free_kb=21672
+LOAD model=enc ms=10.466
+MEM stage=enc rss_kb=4744 hwm_kb=4832 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.499
+MEM stage=dec rss_kb=4996 hwm_kb=5488 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.044
+MEM stage=voc4 rss_kb=5248 hwm_kb=6200 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=185.1 rc=1
+SOAK n=13 rss_kb=5168 tmp_free_kb=21672
+LOAD model=enc ms=12.603
+MEM stage=enc rss_kb=4712 hwm_kb=4800 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.900
+MEM stage=dec rss_kb=5036 hwm_kb=5528 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.524
+MEM stage=voc4 rss_kb=5288 hwm_kb=6240 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=189.5 rc=1
+SOAK n=14 rss_kb=5168 tmp_free_kb=21672
+LOAD model=enc ms=12.365
+MEM stage=enc rss_kb=4700 hwm_kb=4788 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.944
+MEM stage=dec rss_kb=4972 hwm_kb=5464 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=18.949
+MEM stage=voc4 rss_kb=5260 hwm_kb=6212 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=188.1 rc=1
+SOAK n=15 rss_kb=5168 tmp_free_kb=21672
+LOAD model=enc ms=10.927
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.880
+MEM stage=dec rss_kb=5032 hwm_kb=5524 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=17.956
+MEM stage=voc4 rss_kb=5280 hwm_kb=6232 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=184.2 rc=1
+SOAK n=16 rss_kb=5168 tmp_free_kb=21672
+LOAD model=enc ms=9.951
+MEM stage=enc rss_kb=4712 hwm_kb=4800 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=13.778
+MEM stage=dec rss_kb=5032 hwm_kb=5524 available_kb=67536 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.623
+MEM stage=voc4 rss_kb=5288 hwm_kb=6240 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=180.7 rc=1
+SOAK n=17 rss_kb=5168 tmp_free_kb=21672
+LOAD model=enc ms=10.500
+MEM stage=enc rss_kb=4648 hwm_kb=4700 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.418
+MEM stage=dec rss_kb=4928 hwm_kb=5420 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.573
+MEM stage=voc4 rss_kb=5144 hwm_kb=6096 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=186.7 rc=1
+SOAK n=18 rss_kb=5168 tmp_free_kb=21672
+LOAD model=enc ms=11.764
+MEM stage=enc rss_kb=4740 hwm_kb=4828 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=14.153
+MEM stage=dec rss_kb=4988 hwm_kb=5480 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=18.230
+MEM stage=voc4 rss_kb=5236 hwm_kb=6188 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=185.7 rc=1
+SOAK n=19 rss_kb=5168 tmp_free_kb=21668
+LOAD model=enc ms=12.181
+MEM stage=enc rss_kb=4712 hwm_kb=4800 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=14.154
+MEM stage=dec rss_kb=5032 hwm_kb=5524 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.625
+MEM stage=voc4 rss_kb=5288 hwm_kb=6240 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=187.8 rc=1
+SOAK n=20 rss_kb=5168 tmp_free_kb=21668
+LOAD model=enc ms=11.581
+MEM stage=enc rss_kb=4728 hwm_kb=4816 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=14.937
+MEM stage=dec rss_kb=4968 hwm_kb=5460 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.910
+MEM stage=voc4 rss_kb=5248 hwm_kb=6200 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=187.2 rc=1
+SOAK n=21 rss_kb=5168 tmp_free_kb=21668
+LOAD model=enc ms=11.092
+MEM stage=enc rss_kb=4712 hwm_kb=4800 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.222
+MEM stage=dec rss_kb=5036 hwm_kb=5528 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.112
+MEM stage=voc4 rss_kb=5288 hwm_kb=6240 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=187.3 rc=1
+SOAK n=22 rss_kb=5168 tmp_free_kb=21668
+LOAD model=enc ms=11.683
+MEM stage=enc rss_kb=4716 hwm_kb=4804 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=14.259
+MEM stage=dec rss_kb=4996 hwm_kb=5488 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=18.654
+MEM stage=voc4 rss_kb=5232 hwm_kb=6184 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=185.7 rc=1
+SOAK n=23 rss_kb=5168 tmp_free_kb=21668
+LOAD model=enc ms=12.485
+MEM stage=enc rss_kb=4716 hwm_kb=4804 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.894
+MEM stage=dec rss_kb=4996 hwm_kb=5488 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.461
+MEM stage=voc4 rss_kb=5232 hwm_kb=6184 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=189.5 rc=1
+SOAK n=24 rss_kb=5168 tmp_free_kb=21668
+LOAD model=enc ms=12.263
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=16.011
+MEM stage=dec rss_kb=5032 hwm_kb=5524 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.852
+MEM stage=voc4 rss_kb=5280 hwm_kb=6232 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=190.1 rc=1
+SOAK n=25 rss_kb=5168 tmp_free_kb=21668
+LOAD model=enc ms=10.766
+MEM stage=enc rss_kb=4648 hwm_kb=4700 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.506
+MEM stage=dec rss_kb=4928 hwm_kb=5420 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=18.656
+MEM stage=voc4 rss_kb=5144 hwm_kb=6096 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=185.4 rc=1
+SOAK n=26 rss_kb=5168 tmp_free_kb=21668
+LOAD model=enc ms=12.587
+MEM stage=enc rss_kb=4712 hwm_kb=4800 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=16.055
+MEM stage=dec rss_kb=5032 hwm_kb=5524 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.541
+MEM stage=voc4 rss_kb=5288 hwm_kb=6240 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=189.4 rc=1
+SOAK n=27 rss_kb=5168 tmp_free_kb=21668
+LOAD model=enc ms=12.060
+MEM stage=enc rss_kb=4732 hwm_kb=4820 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=16.196
+MEM stage=dec rss_kb=5004 hwm_kb=5496 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.503
+MEM stage=voc4 rss_kb=5244 hwm_kb=6196 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=189.6 rc=1
+SOAK n=28 rss_kb=5168 tmp_free_kb=21664
+LOAD model=enc ms=11.791
+MEM stage=enc rss_kb=4712 hwm_kb=4800 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=14.354
+MEM stage=dec rss_kb=5036 hwm_kb=5528 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=18.415
+MEM stage=voc4 rss_kb=5288 hwm_kb=6240 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=187.1 rc=1
+SOAK n=29 rss_kb=5168 tmp_free_kb=21664
+LOAD model=enc ms=11.311
+MEM stage=enc rss_kb=4744 hwm_kb=4832 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=14.039
+MEM stage=dec rss_kb=4996 hwm_kb=5488 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=18.518
+MEM stage=voc4 rss_kb=5248 hwm_kb=6200 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=182.6 rc=1
+SOAK n=30 rss_kb=5168 tmp_free_kb=21664
+LOAD model=enc ms=12.695
+MEM stage=enc rss_kb=4708 hwm_kb=4796 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=16.148
+MEM stage=dec rss_kb=4976 hwm_kb=5468 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.606
+MEM stage=voc4 rss_kb=5220 hwm_kb=6172 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=188.7 rc=1
+SOAK n=31 rss_kb=5168 tmp_free_kb=21664
+LOAD model=enc ms=12.160
+MEM stage=enc rss_kb=4712 hwm_kb=4800 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=16.018
+MEM stage=dec rss_kb=5032 hwm_kb=5524 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.824
+MEM stage=voc4 rss_kb=5288 hwm_kb=6240 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=189.7 rc=1
+SOAK n=32 rss_kb=5168 tmp_free_kb=21664
+LOAD model=enc ms=11.379
+MEM stage=enc rss_kb=4700 hwm_kb=4788 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.817
+MEM stage=dec rss_kb=4968 hwm_kb=5460 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=18.863
+MEM stage=voc4 rss_kb=5260 hwm_kb=6212 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=186.7 rc=1
+SOAK n=33 rss_kb=5168 tmp_free_kb=21664
+LOAD model=enc ms=12.528
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.872
+MEM stage=dec rss_kb=4968 hwm_kb=5460 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.580
+MEM stage=voc4 rss_kb=5200 hwm_kb=6152 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=188.9 rc=1
+SOAK n=34 rss_kb=5168 tmp_free_kb=21664
+LOAD model=enc ms=11.540
+MEM stage=enc rss_kb=4696 hwm_kb=4784 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.206
+MEM stage=dec rss_kb=5012 hwm_kb=5504 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.767
+MEM stage=voc4 rss_kb=5268 hwm_kb=6220 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=187.1 rc=1
+SOAK n=35 rss_kb=5168 tmp_free_kb=21664
+LOAD model=enc ms=10.185
+MEM stage=enc rss_kb=4716 hwm_kb=4804 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.574
+MEM stage=dec rss_kb=4996 hwm_kb=5488 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.466
+MEM stage=voc4 rss_kb=5232 hwm_kb=6184 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=188.3 rc=1
+SOAK n=36 rss_kb=5168 tmp_free_kb=21664
+LOAD model=enc ms=11.936
+MEM stage=enc rss_kb=4700 hwm_kb=4788 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=14.352
+MEM stage=dec rss_kb=4972 hwm_kb=5464 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.405
+MEM stage=voc4 rss_kb=5260 hwm_kb=6212 available_kb=67200 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=187.0 rc=1
+SOAK n=37 rss_kb=5168 tmp_free_kb=21660
+LOAD model=enc ms=12.782
+MEM stage=enc rss_kb=4700 hwm_kb=4788 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.937
+MEM stage=dec rss_kb=4972 hwm_kb=5464 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.599
+MEM stage=voc4 rss_kb=5260 hwm_kb=6212 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=188.9 rc=1
+SOAK n=38 rss_kb=5168 tmp_free_kb=21660
+LOAD model=enc ms=12.797
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=16.133
+MEM stage=dec rss_kb=4968 hwm_kb=5460 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.563
+MEM stage=voc4 rss_kb=5200 hwm_kb=6152 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=190.5 rc=1
+SOAK n=39 rss_kb=5168 tmp_free_kb=21660
+LOAD model=enc ms=11.949
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.333
+MEM stage=dec rss_kb=4968 hwm_kb=5460 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.116
+MEM stage=voc4 rss_kb=5200 hwm_kb=6152 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=186.0 rc=1
+SOAK n=40 rss_kb=5168 tmp_free_kb=21660
+LOAD model=enc ms=12.368
+MEM stage=enc rss_kb=4732 hwm_kb=4820 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.835
+MEM stage=dec rss_kb=5004 hwm_kb=5496 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=18.467
+MEM stage=voc4 rss_kb=5244 hwm_kb=6196 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=185.7 rc=1
+SOAK n=41 rss_kb=5168 tmp_free_kb=21660
+LOAD model=enc ms=10.793
+MEM stage=enc rss_kb=4716 hwm_kb=4804 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.308
+MEM stage=dec rss_kb=4996 hwm_kb=5488 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.460
+MEM stage=voc4 rss_kb=5232 hwm_kb=6184 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=187.5 rc=1
+SOAK n=42 rss_kb=5168 tmp_free_kb=21660
+LOAD model=enc ms=11.732
+MEM stage=enc rss_kb=4700 hwm_kb=4788 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=14.404
+MEM stage=dec rss_kb=4972 hwm_kb=5464 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.709
+MEM stage=voc4 rss_kb=5260 hwm_kb=6212 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=188.6 rc=1
+SOAK n=43 rss_kb=5168 tmp_free_kb=21660
+LOAD model=enc ms=12.318
+MEM stage=enc rss_kb=4708 hwm_kb=4796 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.339
+MEM stage=dec rss_kb=4976 hwm_kb=5468 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.474
+MEM stage=voc4 rss_kb=5220 hwm_kb=6172 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=190.0 rc=1
+SOAK n=44 rss_kb=5168 tmp_free_kb=21660
+LOAD model=enc ms=12.101
+MEM stage=enc rss_kb=4732 hwm_kb=4820 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=16.143
+MEM stage=dec rss_kb=5004 hwm_kb=5496 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.524
+MEM stage=voc4 rss_kb=5244 hwm_kb=6196 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=190.3 rc=1
+SOAK n=45 rss_kb=5168 tmp_free_kb=21660
+LOAD model=enc ms=11.625
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.118
+MEM stage=dec rss_kb=5032 hwm_kb=5524 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.756
+MEM stage=voc4 rss_kb=5280 hwm_kb=6232 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=187.9 rc=1
+SOAK n=46 rss_kb=5168 tmp_free_kb=21656
+LOAD model=enc ms=12.915
+MEM stage=enc rss_kb=4712 hwm_kb=4800 available_kb=67872 ion_used_bytes=11104256
+LOAD model=dec ms=15.750
+MEM stage=dec rss_kb=5036 hwm_kb=5528 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.737
+MEM stage=voc4 rss_kb=5288 hwm_kb=6240 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=189.0 rc=1
+SOAK n=47 rss_kb=5168 tmp_free_kb=21656
+LOAD model=enc ms=12.542
+MEM stage=enc rss_kb=4744 hwm_kb=4832 available_kb=67872 ion_used_bytes=11104256
+LOAD model=dec ms=14.223
+MEM stage=dec rss_kb=4996 hwm_kb=5488 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.975
+MEM stage=voc4 rss_kb=5248 hwm_kb=6200 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=185.2 rc=1
+SOAK n=48 rss_kb=5168 tmp_free_kb=21656
+LOAD model=enc ms=10.288
+MEM stage=enc rss_kb=4716 hwm_kb=4804 available_kb=67872 ion_used_bytes=11104256
+LOAD model=dec ms=13.858
+MEM stage=dec rss_kb=4996 hwm_kb=5488 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.799
+MEM stage=voc4 rss_kb=5232 hwm_kb=6184 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=184.6 rc=1
+SOAK n=49 rss_kb=5168 tmp_free_kb=21656
+LOAD model=enc ms=11.444
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=67872 ion_used_bytes=11104256
+LOAD model=dec ms=16.400
+MEM stage=dec rss_kb=4968 hwm_kb=5460 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=18.941
+MEM stage=voc4 rss_kb=5200 hwm_kb=6152 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=187.0 rc=1
+SOAK n=50 rss_kb=5168 tmp_free_kb=21656
+LOAD model=enc ms=12.096
+MEM stage=enc rss_kb=4744 hwm_kb=4832 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=15.184
+MEM stage=dec rss_kb=4996 hwm_kb=5488 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.679
+MEM stage=voc4 rss_kb=5248 hwm_kb=6200 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=188.2 rc=1
+SOAK n=51 rss_kb=5168 tmp_free_kb=21656
+LOAD model=enc ms=12.442
+MEM stage=enc rss_kb=4732 hwm_kb=4820 available_kb=67872 ion_used_bytes=11104256
+LOAD model=dec ms=15.657
+MEM stage=dec rss_kb=5004 hwm_kb=5496 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.570
+MEM stage=voc4 rss_kb=5244 hwm_kb=6196 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=187.1 rc=1
+SOAK n=52 rss_kb=5168 tmp_free_kb=21656
+LOAD model=enc ms=11.601
+MEM stage=enc rss_kb=4648 hwm_kb=4700 available_kb=67900 ion_used_bytes=11104256
+LOAD model=dec ms=16.302
+MEM stage=dec rss_kb=4928 hwm_kb=5420 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.620
+MEM stage=voc4 rss_kb=5144 hwm_kb=6096 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=189.0 rc=1
+SOAK n=53 rss_kb=5168 tmp_free_kb=21656
+LOAD model=enc ms=12.019
+MEM stage=enc rss_kb=4740 hwm_kb=4828 available_kb=67872 ion_used_bytes=11104256
+LOAD model=dec ms=14.293
+MEM stage=dec rss_kb=4988 hwm_kb=5480 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.855
+MEM stage=voc4 rss_kb=5236 hwm_kb=6188 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=187.0 rc=1
+SOAK n=54 rss_kb=5168 tmp_free_kb=21656
+LOAD model=enc ms=12.834
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=67872 ion_used_bytes=11104256
+LOAD model=dec ms=16.232
+MEM stage=dec rss_kb=4972 hwm_kb=5464 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.035
+MEM stage=voc4 rss_kb=5264 hwm_kb=6216 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=187.9 rc=1
+SOAK n=55 rss_kb=5168 tmp_free_kb=21652
+LOAD model=enc ms=10.309
+MEM stage=enc rss_kb=4732 hwm_kb=4820 available_kb=67872 ion_used_bytes=11104256
+LOAD model=dec ms=13.908
+MEM stage=dec rss_kb=4976 hwm_kb=5468 available_kb=67508 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.418
+MEM stage=voc4 rss_kb=5220 hwm_kb=6172 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=182.4 rc=1
+SOAK n=56 rss_kb=5168 tmp_free_kb=21652
+LOAD model=enc ms=11.500
+MEM stage=enc rss_kb=4648 hwm_kb=4700 available_kb=67872 ion_used_bytes=11104256
+LOAD model=dec ms=14.205
+MEM stage=dec rss_kb=4928 hwm_kb=5420 available_kb=67480 ion_used_bytes=13299712
+LOAD model=voc4 ms=18.232
+MEM stage=voc4 rss_kb=5144 hwm_kb=6096 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=184.4 rc=1
+SOAK n=57 rss_kb=5168 tmp_free_kb=21652
+LOAD model=enc ms=12.067
+MEM stage=enc rss_kb=4744 hwm_kb=4832 available_kb=67872 ion_used_bytes=11104256
+LOAD model=dec ms=15.967
+MEM stage=dec rss_kb=4996 hwm_kb=5488 available_kb=67480 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.377
+MEM stage=voc4 rss_kb=5248 hwm_kb=6200 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=188.5 rc=1
+SOAK n=58 rss_kb=5168 tmp_free_kb=21652
+LOAD model=enc ms=11.816
+MEM stage=enc rss_kb=4648 hwm_kb=4700 available_kb=67872 ion_used_bytes=11104256
+LOAD model=dec ms=14.196
+MEM stage=dec rss_kb=4928 hwm_kb=5420 available_kb=67480 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.389
+MEM stage=voc4 rss_kb=5144 hwm_kb=6096 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=187.0 rc=1
+SOAK n=59 rss_kb=5168 tmp_free_kb=21652
+LOAD model=enc ms=12.034
+MEM stage=enc rss_kb=4648 hwm_kb=4700 available_kb=67872 ion_used_bytes=11104256
+LOAD model=dec ms=14.306
+MEM stage=dec rss_kb=4928 hwm_kb=5420 available_kb=67480 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.605
+MEM stage=voc4 rss_kb=5144 hwm_kb=6096 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=185.8 rc=1
+SOAK n=60 rss_kb=5168 tmp_free_kb=21652
+LOAD model=enc ms=10.023
+MEM stage=enc rss_kb=4740 hwm_kb=4828 available_kb=67872 ion_used_bytes=11104256
+LOAD model=dec ms=13.883
+MEM stage=dec rss_kb=4988 hwm_kb=5480 available_kb=67480 ion_used_bytes=13299712
+LOAD model=voc4 ms=17.834
+MEM stage=voc4 rss_kb=5236 hwm_kb=6188 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=180.0 rc=1
+SOAK n=61 rss_kb=5168 tmp_free_kb=21652
+LOAD model=enc ms=10.254
+MEM stage=enc rss_kb=4648 hwm_kb=4700 available_kb=67872 ion_used_bytes=11104256
+LOAD model=dec ms=13.663
+MEM stage=dec rss_kb=4928 hwm_kb=5420 available_kb=67480 ion_used_bytes=13299712
+LOAD model=voc4 ms=18.314
+MEM stage=voc4 rss_kb=5144 hwm_kb=6096 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=182.1 rc=1
+SOAK n=62 rss_kb=5168 tmp_free_kb=21652
+LOAD model=enc ms=11.658
+MEM stage=enc rss_kb=4732 hwm_kb=4820 available_kb=67872 ion_used_bytes=11104256
+LOAD model=dec ms=15.247
+MEM stage=dec rss_kb=5004 hwm_kb=5496 available_kb=67480 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.720
+MEM stage=voc4 rss_kb=5244 hwm_kb=6196 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=187.6 rc=1
+SOAK n=63 rss_kb=5168 tmp_free_kb=21652
+LOAD model=enc ms=11.494
+MEM stage=enc rss_kb=4700 hwm_kb=4788 available_kb=67872 ion_used_bytes=11104256
+LOAD model=dec ms=16.157
+MEM stage=dec rss_kb=4972 hwm_kb=5464 available_kb=67480 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.848
+MEM stage=voc4 rss_kb=5260 hwm_kb=6212 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=54 pcm=48d15c43
+TTS segments=1 samples=16200
+TTS synthesis_ms=189.6 rc=1
+SOAK n=64 rss_kb=5168 tmp_free_kb=21648
+LOAD model=enc ms=10.845
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=67872 ion_used_bytes=11104256
+LOAD model=dec ms=15.358
+MEM stage=dec rss_kb=4972 hwm_kb=5464 available_kb=67480 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.397
+MEM stage=voc4 rss_kb=5264 hwm_kb=6216 available_kb=67172 ion_used_bytes=15118336
+TTS Mandarin frames=133 pcm=c953a0cb
+LOAD model=enc ms=11.727
+MEM stage=enc rss_kb=4696 hwm_kb=4784 available_kb=67788 ion_used_bytes=11104256
+LOAD model=dec ms=15.348
+MEM stage=dec rss_kb=5012 hwm_kb=5504 available_kb=67396 ion_used_bytes=13299712
+LOAD model=voc4 ms=20.736
+MEM stage=voc4 rss_kb=5268 hwm_kb=6220 available_kb=67088 ion_used_bytes=15118336
+TTS Mandarin frames=133 pcm=c953a0cb
+LOAD model=enc ms=11.801
+MEM stage=enc rss_kb=4744 hwm_kb=4832 available_kb=67704 ion_used_bytes=11104256
+LOAD model=dec ms=14.233
+MEM stage=dec rss_kb=4996 hwm_kb=5488 available_kb=67312 ion_used_bytes=13299712
+LOAD model=voc4 ms=18.587
+MEM stage=voc4 rss_kb=5248 hwm_kb=6200 available_kb=67004 ion_used_bytes=15118336
+TTS Mandarin frames=133 pcm=c953a0cb
+LOAD model=enc ms=10.823
+MEM stage=enc rss_kb=4696 hwm_kb=4784 available_kb=67620 ion_used_bytes=11104256
+LOAD model=dec ms=14.944
+MEM stage=dec rss_kb=5012 hwm_kb=5504 available_kb=67228 ion_used_bytes=13299712
+LOAD model=voc4 ms=19.513
+MEM stage=voc4 rss_kb=5268 hwm_kb=6220 available_kb=66920 ion_used_bytes=15118336
+TTS Mandarin frames=133 pcm=c953a0cb
+LOAD model=enc ms=11.708
+MEM stage=enc rss_kb=4740 hwm_kb=4828 available_kb=67536 ion_used_bytes=11104256
+LOAD model=dec ms=14.543
+MEM stage=dec rss_kb=4988 hwm_kb=5480 available_kb=67172 ion_used_bytes=13299712
+LOAD model=voc4 ms=18.717
+MEM stage=voc4 rss_kb=5236 hwm_kb=6188 available_kb=66836 ion_used_bytes=15118336
+TTS Mandarin frames=133 pcm=c953a0cb
+LOAD model=enc ms=11.927
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=67452 ion_used_bytes=11104256
+LOAD model=dec ms=16.023
+MEM stage=dec rss_kb=4972 hwm_kb=5464 available_kb=67088 ion_used_bytes=13299712
+LOAD model=voc4 ms=18.460
+MEM stage=voc4 rss_kb=5264 hwm_kb=6216 available_kb=66752 ion_used_bytes=15118336
+TTS Mandarin frames=64 pcm=f7f245a6
+TTS segments=6 samples=224700
+TTS synthesis_ms=1437.4 rc=1
+PASS digits=64 wav_bytes=449444
+1a71959edbfb4f787d96bcdc7d1ec7904c0e8a3f333ecafa3d62718f530d9d31  short.wav
+9c674cdde5401457283da927195948661fb38e95b1665f03d3b9746ccf558bbb  long.wav

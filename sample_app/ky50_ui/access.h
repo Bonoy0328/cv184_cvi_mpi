@@ -77,10 +77,11 @@ typedef struct AccessSnapshot {
     unsigned success_sequence,success_modality,verified_modalities;
     int success_relay_seconds;
     uint64_t success_ms;
+    char success_name[APP_NAME_BYTES];
     enum access_event event;
     uint16_t selected_id;
     int ready,palm_ready,count,busy,registering,progress,total,status,matched,orphan_count;
-    int face_ready,finger_ready;
+    int face_ready,finger_ready,finger_offline;
     unsigned enrollment_modality;
     int finger_enroll_phase,finger_enroll_press,finger_enroll_samples;
     float score;
@@ -108,6 +109,8 @@ extern const FingerBackend ky50_finger_backend;
 int fingerprint_enabled(void);
 int access_open_modalities(const char*,const PalmBackend*,const FaceBackend*,const FingerBackend*);
 /* found: 0 absent, 1 area-qualified, 2 present but area too small, -1 error. */
+/* Only change on a verified camera state transition, never on a single miss. */
+void access_set_finger_online(int online);
 void access_observe_finger(int found,uint64_t sample_id,uint64_t ms);
 void access_fingerprint_frame(const uint8_t *gray,uint16_t w,uint16_t h,uint64_t sample_id,int dvp_preview,uint64_t ms);
 /* UI thread: bounded queue and copies only. */

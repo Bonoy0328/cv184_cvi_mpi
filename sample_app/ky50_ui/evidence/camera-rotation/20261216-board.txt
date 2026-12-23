@@ -1,0 +1,72 @@
+# 合成色块与旋转测试，摘自首次实板检查
+CSC_SPATIAL errors=0
+PASS algorithm IR Y and RGB NV12 hardware=1 30 paired frames byte-exact
+CSC_QUADRANTS hardware=1 max_error=0
+PASS VPSS preview CSC, RGB channel order, CW rotation/crop and padded strides
+PASS full half-size Y, CW90 and CCW90 Y/VU, padded stride, viewport transform, clipped drawing, immutable algorithm result, all STATUS values with uniform red/green box and points
+PASS algorithm IR Y and RGB NV12 hardware=0 30 paired frames byte-exact
+CSC_QUADRANTS hardware=0 max_error=0
+
+# J7 接入，首次验证三路方向与预览切换
+GC0328 streaming 640x480 YUYV BT601, VS low-valid/HREF high-valid, wiring=swapped, inverse=on
+DVP online pipe=2 first frame verified
+FINGER_ROTATION hardware group=7 source=640x480 output=512x640 stride=512 offsets=0,32,0,0 content=480x640
+STATS elapsed=60 capture_fps=19.59 display_fps=19.79 frames=1154 page=0 eth=1
+SOURCE switching DVP -> RGB
+ROTATION_PIPELINE algorithm_rotation=GDC CW90 preview_rotation=software CCW90 preview_csc=software
+SOURCE switching RGB -> IR
+SOURCE switching IR -> DVP
+
+# 首次 NFS 版本切换测试遇到 GDC 阻塞，最终版自动恢复，J7 在位
+[  806.747601] _vpss_check_gdc_job:1262(): grp(0) chn(0) drop frame due to gdc op blocked.
+Unexpected scaled group1 frame 960x576 fmt=19
+ec277263465d1a6d6a9a93d8155442afb799c2a0ab4e9c0e7f6eb600938b7575  /proc/903/exe
+ROTATION GDC group=0 failed, retrying with software rotation
+STARTUP home_ms=1094855 camera=1
+STATS elapsed=20 capture_fps=10.00 display_fps=10.40 frames=179 page=0 eth=1
+
+# 拔下 J7 后重启，原 Flash 程序和保存的 DVP 预览源
+SOURCE switching none -> DVP
+pipe0 sensor ID=2083
+pipe1 sensor ID=2083
+GC0328 I2C2/0x21 chip_id=0xffffffff expected=0x9d
+STARTUP home_ms=23541 camera=0
+STATS elapsed=45 capture_fps=0.00 display_fps=1.00 frames=0 page=0 eth=1
+
+# J7 未接，NFS 新程序使用原保存值，随后现场切换
+ec277263465d1a6d6a9a93d8155442afb799c2a0ab4e9c0e7f6eb600938b7575  /proc/446/exe
+SOURCE switching none -> DVP
+DVP offline rc=-1; keeping RGB and IR
+SOURCE DVP unavailable, using RGB without changing settings
+STARTUP home_ms=105293 camera=1
+STATS elapsed=60 capture_fps=22.35 display_fps=22.94 frames=1297 page=0 eth=1
+UI wake face
+SOURCE switching RGB -> IR
+SOURCE switching IR -> RGB
+FACE_STATS source=RGB pipe=1 input=540x960 NV12 frames=1329 hits=193 errors=0
+
+# 最终三路合成图切换测试，硬件 VPSS/GDC
+PREVIEW switch rotation=CCW90 algorithm_group=1 fingerprint_group=1
+PREVIEW switch rotation=CW90 algorithm_group=1 fingerprint_group=1
+PASS 20 parallel preview switches, 84 RGB/IR CW90 + fingerprint CCW90 sets
+
+# 恢复 NFS 新程序，J7 未接，已通过工厂页切回 RGB
+ec277263465d1a6d6a9a93d8155442afb799c2a0ab4e9c0e7f6eb600938b7575  /proc/672/exe
+b7cc6c4d142dbe623f36ee1f426f48de743685af3f396b451b26eadf212cf63e  /system/ky50-ui/ky50_ui
+STARTUP panel=reset splash=0
+STARTUP first_ui_ms=302563 display_start_ms=338
+KY50 biometrics active: fingerprint=1 face=1 palm=1
+FACE_IR_CAL load=application result=0 mapped=1 rms=4.847 samples=120
+SOURCE switching none -> RGB
+pipe0 sensor ID=2083
+pipe1 sensor ID=2083
+GC0328 I2C2/0x21 chip_id=0xffffffff expected=0x9d
+DVP offline rc=-1; keeping RGB and IR
+ROTATION_PIPELINE algorithm_rotation=GDC CW90 preview_rotation=GDC CW90 preview_csc=VPSS RGB888
+STARTUP home_ms=304219 camera=1
+PALM_STATS source=IR pipe=0 input=540x960 Y-only uncropped frames=38 hits=0 infer_ms=9.54 state=1
+FACE_STATS source=RGB pipe=1 input=540x960 NV12 frames=258 hits=0 errors=0
+STATS elapsed=40 capture_fps=22.70 display_fps=22.30 frames=864 page=0 eth=1
+PALM_STATS source=IR pipe=0 input=540x960 Y-only uncropped frames=17 hits=0 infer_ms=27.52 state=1
+FACE_STATS source=RGB pipe=1 input=540x960 NV12 frames=275 hits=0 errors=0
+NFS_UNMOUNTED

@@ -1,5 +1,6 @@
 #include "ky50_features.h"
 #include "user_ui.h"
+#include "ui_theme.h"
 #include "ime.h"
 #include <stdio.h>
 #include <string.h>
@@ -7,12 +8,6 @@
 #include <limits.h>
 #include <sys/stat.h>
 
-extern const lv_font_t ky50_font_20,ky50_font_24;
-#define BG 0x0b1726
-#define CARD 0x182a3e
-#define ACCENT 0x51d5ee
-#define TEXT 0xf3f7fc
-#define MUTED 0x9eafc1
 static AccessSnapshot data;
 static lv_obj_t *parent,*message_label,*employee_label,*name_area,*keyboard,*composition_label,*candidate_labels[5];
 static lv_obj_t *progress_bar,*progress_label,*selected_label,*finger_round_label;
@@ -22,25 +17,20 @@ static uint16_t selected_id=UINT16_MAX;
 static uint8_t selected[APP_MAX_USERS];
 static int chinese=1,upper,numeric,creating,ime_available;
 static unsigned candidate_page,seen_event;
-static lv_obj_t *box(lv_obj_t *p,int x,int y,int w,int h,uint32_t color,int opacity,int radius)
+static int tts_level=4;
+static enum tts_status tts_state;
+static lv_obj_t *tts_keys[8], *tts_play_label;
+static int tts_busy(void)
 {
-    lv_obj_t *o=lv_obj_create(p);lv_obj_remove_style_all(o);lv_obj_set_pos(o,x,y);lv_obj_set_size(o,w,h);
-    lv_obj_set_style_bg_color(o,lv_color_hex(color),0);lv_obj_set_style_bg_opa(o,opacity,0);
-    lv_obj_set_style_radius(o,radius,0);lv_obj_set_scrollable(o,false);return o;
-}
-static lv_obj_t *text(lv_obj_t *p,const char *s,int x,int y,int w,const lv_font_t *font,uint32_t color)
-{
-    lv_obj_t *o=lv_label_create(p);lv_obj_remove_style_all(o);lv_obj_set_pos(o,x,y);lv_obj_set_width(o,w);
-    lv_obj_set_style_text_font(o,font,0);lv_obj_set_style_text_color(o,lv_color_hex(color),0);
-    lv_obj_set_style_text_align(o,LV_TEXT_ALIGN_CENTER,0);lv_label_set_text(o,s);lv_obj_set_clickable(o,false);return o;
+    return current==UI_TTS && (tts_state==TTS_SYNTH || tts_state==TTS_PLAYING || tts_state==TTS_STOPPING);
 }
 static lv_obj_t *button(lv_obj_t *p,int x,int y,int w,int h,const char *title,lv_event_cb_t cb,intptr_t id)
 {
-    lv_obj_t *o=box(p,x,y,w,h,CARD,245,12);lv_obj_set_clickable(o,true);
-    lv_obj_set_style_bg_color(o,lv_color_hex(0x286078),LV_STATE_PRESSED);
-    lv_obj_set_style_border_color(o,lv_color_hex(0x36506a),0);lv_obj_set_style_border_width(o,1,0);
-    lv_obj_add_event_cb(o,cb,LV_EVENT_CLICKED,(void*)id);
-    if(title)text(o,title,2,(h-32)/2,w-4,&ky50_font_24,TEXT);
+    lv_obj_t *o=theme_button(p,x,y,w,h,cb,id);
+    if(title) {
+        lv_obj_t *label=theme_text(o,title,0,0,w-4,&ky50_font_24,TEXT);
+        lv_obj_center(label);
+    }
     return o;
 }
 static void message(const char *s){if(message_label)lv_label_set_text(message_label,s);}
@@ -51,9 +41,8 @@ static int submit(AccessCommand *c)
 static void navigate(lv_event_t *e){ui_show((enum ui_page)(intptr_t)lv_event_get_user_data(e),0);}
 static void heading(const char *title,enum ui_page back)
 {
-    button(parent,20,72,72,54,"返回",navigate,back);
-    text(parent,title,102,82,344,&ky50_font_24,TEXT);
-    message_label=text(parent,"",20,136,440,&ky50_font_20,ACCENT);
+    theme_heading(parent,title,navigate,back);
+    message_label=theme_text(parent,"",20,145,440,&ky50_font_20,ACCENT);
 }
 static AppUser *selected_user(void)
 {
@@ -76,9 +65,7 @@ static void show_avatar(lv_obj_t *row,const AppUser *u)
             }
         }
     }
-    /* Standard neutral head-and-shoulders icon; no synthetic biometric image. */
-    lv_obj_t *tile=box(row,12,16,58,64,0x284159,255,10);
-    box(tile,21,10,16,16,MUTED,255,8);box(tile,13,30,32,23,MUTED,255,12);
+    theme_icon(row,&art_users_row,41,48,ACCENT);
 }
 static const int registration_enabled[]={KY50_ENABLE_FACE,KY50_ENABLE_PALM,KY50_ENABLE_FINGERPRINT,1,1};
 static void types_text(unsigned mask,char *out,size_t n)
@@ -116,28 +103,58 @@ static void delete_selected(lv_event_t *e)
 static void users_page(int managing)
 {
     heading(managing?"管理用户":"用户管理",managing?UI_USERS:UI_MENU);
-    if(managing)selected_label=message_label;
-    if(managing)lv_label_set_text_fmt(message_label,"已选择 %u 人",selection_count());
-    else lv_label_set_text_fmt(message_label,"本机用户 %d / %d",data.count,APP_MAX_USERS);
-    lv_obj_t *list=box(parent,16,174,448,566,BG,255,0);
+    if(managing) {
+        selected_label=message_label;
+        lv_obj_set_pos(message_label,23,149);
+        lv_label_set_text_fmt(message_label,"已选择 %u 人",selection_count());
+    } else {
+        lv_obj_t *txt=theme_text(parent,"本机用户",23,165,142,&ky50_font_20,TEXT);
+        lv_obj_set_style_text_align(txt,LV_TEXT_ALIGN_LEFT,0);
+        lv_obj_t *count=theme_text(parent,"",234,165,223,&ky50_font_20,MUTED);
+        lv_obj_set_style_text_align(count,LV_TEXT_ALIGN_RIGHT,0);
+        lv_label_set_recolor(count,true);
+        lv_label_set_text_fmt(count,"#6CCAFA %d# / %d",data.count,APP_MAX_USERS);
+        lv_obj_set_pos(message_label,23,200);
+        theme_box(parent,23,229,434,5,LINE,255,3);
+        if(data.count>0) {
+            int width=(434*data.count+APP_MAX_USERS-1)/APP_MAX_USERS;
+            theme_box(parent,23,229,width,5,ACCENT,255,3);
+        }
+    }
+    int top=managing?182:245;
+    lv_obj_t *list=theme_box(parent,23,top,434,739-top,LIST,255,15);
+    lv_obj_set_style_border_width(list,1,0);
+    lv_obj_set_style_border_color(list,lv_color_hex(0x24415f),0);
+    lv_obj_set_style_clip_corner(list,true,0);
     lv_obj_set_scrollable(list,true);lv_obj_set_scroll_dir(list,LV_DIR_VER);lv_obj_set_scrollbar_mode(list,LV_SCROLLBAR_MODE_AUTO);
-    if(!data.count)text(list,data.ready?"暂无用户，请点击添加用户":"正在读取用户数据",20,170,408,&ky50_font_24,MUTED);
+    lv_obj_set_style_bg_color(list,lv_color_hex(ACCENT),LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(list,145,LV_PART_SCROLLBAR);
+    if(!data.count) {
+        int y=(739-top)/2-60;
+        theme_icon(list,&art_users_empty,216,y,ACCENT);
+        theme_text(list,data.ready?"暂无用户":"正在读取用户数据",5,y+60,422,&ky50_font_24,TEXT);
+        if(data.ready && !managing)theme_text(list,"点击下方「添加用户」",5,y+108,422,&art_small,MUTED);
+    }
     for(int i=0;i<data.count;i++) {
         AppUser *u=&data.users[i];
-        lv_obj_t *row=button(list,0,i*108,442,100,NULL,open_user,u->local_id);
+        lv_obj_t *row=button(list,0,i*108,432,108,NULL,open_user,u->local_id);
+        lv_obj_set_style_bg_color(row,lv_color_hex(LIST),0);
+        lv_obj_set_style_border_side(row,LV_BORDER_SIDE_BOTTOM,0);
+        lv_obj_set_style_border_color(row,lv_color_hex(0x284260),0);
+        lv_obj_set_style_radius(row,0,0);
         if(managing)lv_obj_set_clickable(row,false);
         show_avatar(row,u);
-        lv_obj_t *n=text(row,*u->name?u->name:"未设置姓名",82,8,managing?292:348,&ky50_font_24,TEXT);
+        lv_obj_t *n=theme_text(row,*u->name?u->name:"未设置姓名",82,8,managing?288:338,&ky50_font_24,TEXT);
         lv_obj_set_style_text_align(n,LV_TEXT_ALIGN_LEFT,0);lv_label_set_long_mode(n,LV_LABEL_LONG_DOT);
         char line[192];snprintf(line,sizeof(line),"ID  %s",u->employee_id);
-        n=text(row,line,82,39,managing?292:348,&ky50_font_20,MUTED);lv_obj_set_style_text_align(n,LV_TEXT_ALIGN_LEFT,0);lv_label_set_long_mode(n,LV_LABEL_LONG_DOT);
+        n=theme_text(row,line,82,39,managing?288:338,&ky50_font_20,MUTED);lv_obj_set_style_text_align(n,LV_TEXT_ALIGN_LEFT,0);lv_label_set_long_mode(n,LV_LABEL_LONG_DOT);
         types_text(u->registered,line,sizeof(line));
         if(u->deleting)snprintf(line,sizeof(line),"删除待重试");
         else if(KY50_ENABLE_FACE&&u->face_state==CRED_MISSING)snprintf(line,sizeof(line),"人脸需重新注册");
         else if(KY50_ENABLE_PALM&&u->palm_state==CRED_MISSING)snprintf(line,sizeof(line),"掌静脉需重新注册");
-        n=text(row,line,82,69,managing?292:348,&ky50_font_20,ACCENT);lv_obj_set_style_text_align(n,LV_TEXT_ALIGN_LEFT,0);
+        n=theme_text(row,line,82,69,managing?288:338,&ky50_font_20,ACCENT);lv_obj_set_style_text_align(n,LV_TEXT_ALIGN_LEFT,0);
         if(managing) {
-            lv_obj_t *check=lv_checkbox_create(row);lv_checkbox_set_text(check,"");lv_obj_set_pos(check,382,29);
+            lv_obj_t *check=lv_checkbox_create(row);lv_checkbox_set_text(check,"");lv_obj_set_pos(check,372,29);
             lv_obj_set_style_pad_all(check,8,0);lv_obj_set_style_pad_all(check,6,LV_PART_INDICATOR);
             lv_obj_set_style_bg_opa(check,LV_OPA_COVER,LV_PART_INDICATOR);
             lv_obj_set_style_bg_color(check,lv_color_hex(BG),LV_PART_INDICATOR);
@@ -152,9 +169,17 @@ static void users_page(int managing)
         }
     }
     /* Footer is outside the scroll container and remains visible. */
-    box(parent,0,748,480,106,BG,255,0);
-    if(managing){button(parent,20,768,210,66,"删除",delete_selected,0);button(parent,250,768,210,66,"返回",navigate,UI_USERS);}
-    else {button(parent,20,768,210,66,"添加用户",add_user,0);button(parent,250,768,210,66,"管理用户",manage,0);}
+    lv_obj_t *first=button(parent,23,749,210,81,NULL,managing?delete_selected:add_user,0);
+    lv_obj_t *second=button(parent,247,749,210,81,NULL,managing?navigate:manage,UI_USERS);
+    theme_primary(first);
+    lv_obj_set_style_bg_color(second,lv_color_hex(SECONDARY),0);
+    if(!managing) {
+        theme_icon(first,&art_add,48,40,TEXT);
+        theme_icon(second,&art_edit,48,40,TEXT);
+    }
+    theme_text(first,managing?"删除":"添加用户",managing?0:63,23,managing?208:118,&ky50_font_24,TEXT);
+    theme_text(second,managing?"返回":"管理用户",managing?0:63,23,managing?208:118,&ky50_font_24,TEXT);
+
 }
 static void id_key(lv_event_t *e)
 {
@@ -172,12 +197,15 @@ static void confirm_id(lv_event_t *e)
 static void id_page(void)
 {
     heading("输入工号",UI_USERS);
-    lv_obj_t *field=box(parent,24,186,432,112,CARD,255,14);
-    employee_label=text(field,*employee?employee:"请输入数字工号",16,22,400,&ky50_font_24,TEXT);
-    text(parent,"最多 32 位数字，保留前导零",20,306,440,&ky50_font_20,MUTED);
+    lv_obj_t *field=theme_box(parent,24,186,432,112,CARD,255,14);
+    employee_label=theme_text(field,*employee?employee:"请输入数字工号",16,22,400,&ky50_font_24,TEXT);
+    theme_text(parent,"最多 32 位数字，保留前导零",20,306,440,&ky50_font_20,MUTED);
     static const char *keys[]={"1","2","3","4","5","6","7","8","9","删除","0","清空"};
-    for(int i=0;i<12;i++)button(parent,24+(i%3)*148,352+(i/3)*98,136,86,keys[i],id_key,i<9?i+1:i==9?10:i==10?0:11);
-    button(parent,24,760,208,70,"返回",navigate,UI_USERS);button(parent,248,760,208,70,"确认",confirm_id,0);
+    for(int i=0;i<12;i++) {
+        lv_obj_t *key=button(parent,24+(i%3)*148,352+(i/3)*98,136,86,NULL,id_key,i<9?i+1:i==9?10:i==10?0:11);
+        theme_key(key,keys[i],i==9);
+    }
+    button(parent,24,760,208,70,"返回",navigate,UI_USERS);theme_primary(button(parent,248,760,208,70,"确认",confirm_id,0));
 }
 static const char *const lower_map[]={"q","w","e","r","t","y","u","i","o","p","\n","a","s","d","f","g","h","j","k","l","\n","大写","z","x","c","v","b","n","m","删除","\n","中/英","数字","空格","返回","确认",""};
 static const char *const upper_map[]={"Q","W","E","R","T","Y","U","I","O","P","\n","A","S","D","F","G","H","J","K","L","\n","小写","Z","X","C","V","B","N","M","删除","\n","中/英","数字","空格","返回","确认",""};
@@ -185,22 +213,27 @@ static const char *const number_map[]={"1","2","3","4","5","6","7","8","9","0","
 static void update_candidates(void)
 {
     if(!composition_label)return;
-    lv_label_set_text_fmt(composition_label,chinese?"拼音：%s":"英文输入%s",chinese?composition:"");
+    lv_label_set_text_fmt(composition_label,numeric?"数字输入%s":upper?"大写英文%s":
+                          chinese?"拼音：%s":"英文输入%s",chinese?composition:"");
     const char *candidates=ime_lookup(composition);
     for(unsigned i=0;i<5;i++){char c[5];ime_candidate(candidates,candidate_page*5+i,c);lv_label_set_text(candidate_labels[i],c);}
 }
 static void commit_text(const char *s)
 {
-    if(!name_area)return;
-    lv_textarea_add_text(name_area,s);app_utf8_copy(name,sizeof(name),lv_textarea_get_text(name_area));
+    if(!name_area||tts_busy())return;
+    lv_textarea_add_text(name_area,s);
+    if(current==UI_TTS)ui_tts_state(TTS_IDLE);
+    else app_utf8_copy(name,sizeof(name),lv_textarea_get_text(name_area));
 }
 static void choose_candidate(lv_event_t *e)
 {
+    if(tts_busy())return;
     char c[5];unsigned i=(unsigned)(uintptr_t)lv_event_get_user_data(e);
     if(!ime_candidate(ime_lookup(composition),candidate_page*5+i,c)){commit_text(c);composition[0]=0;candidate_page=0;update_candidates();}
 }
 static void candidate_move(lv_event_t *e)
 {
+    if(tts_busy())return;
     int delta=(int)(intptr_t)lv_event_get_user_data(e);
     if(delta<0){if(candidate_page)--candidate_page;}else if((candidate_page+1)*5<ime_count(ime_lookup(composition)))++candidate_page;
     update_candidates();
@@ -217,14 +250,24 @@ static void confirm_name(void)
 static void name_key(lv_event_t *e)
 {
     (void)e;
-    if(creating)return;
+    if(current!=UI_TTS&&creating)return;
     unsigned key=lv_buttonmatrix_get_selected_button(keyboard);if(key==LV_BUTTONMATRIX_BUTTON_NONE)return;
     const char *s=lv_buttonmatrix_get_button_text(keyboard,key);if(!s)return;
+    if(current==UI_TTS) {
+        if(!strcmp(s,"返回")) {ui_show(UI_FACTORY,0);return;}
+        if(tts_busy())return;
+        if(!strcmp(s,"确认")) {
+            if(!*composition) {message("请点击播放");return;}
+            s="空格";
+        }
+    }
     if(!strcmp(s,"确认")){confirm_name();return;}
     if(!strcmp(s,"返回")){app_utf8_copy(name,sizeof(name),lv_textarea_get_text(name_area));composition[0]=0;ui_show(UI_USER_ID,0);return;}
     if(!strcmp(s,"删除")) {
         size_t n=strlen(composition);if(n)composition[n-1]=0;else lv_textarea_delete_char(name_area);
-        app_utf8_copy(name,sizeof(name),lv_textarea_get_text(name_area));candidate_page=0;update_candidates();return;
+        if(current==UI_TTS)ui_tts_state(TTS_IDLE);
+        else app_utf8_copy(name,sizeof(name),lv_textarea_get_text(name_area));
+        candidate_page=0;update_candidates();return;
     }
     if(!strcmp(s,"中/英")) {
         if(*composition){commit_text(composition);composition[0]=0;}
@@ -240,35 +283,99 @@ static void name_key(lv_event_t *e)
         size_t n=strlen(composition);if(n<6){composition[n]=s[0];composition[n+1]=0;candidate_page=0;update_candidates();}
     } else {if(*composition){commit_text(composition);composition[0]=0;update_candidates();}commit_text(s);}
     lv_buttonmatrix_set_map(keyboard,numeric?number_map:upper?upper_map:lower_map);
+    update_candidates();
 }
-static void name_page(void)
+static void text_editor(int speech)
 {
-    heading("输入姓名",UI_USER_ID);
-    text(parent,"姓名可留空，支持中文、字母和数字",20,174,440,&ky50_font_20,MUTED);
-    name_area=lv_textarea_create(parent);lv_obj_set_pos(name_area,24,218);lv_obj_set_size(name_area,432,110);
+    if(!speech) {
+        heading("输入姓名",UI_USER_ID);
+        theme_text(parent,"姓名可留空，支持中文、字母和数字",20,174,440,&ky50_font_20,MUTED);
+    }
+    name_area=lv_textarea_create(parent);lv_obj_set_pos(name_area,24,speech?150:218);lv_obj_set_size(name_area,432,speech?98:110);
     lv_obj_set_style_text_font(name_area,&ky50_font_24,0);lv_obj_set_style_text_color(name_area,lv_color_hex(TEXT),0);
     lv_obj_set_style_bg_opa(name_area,LV_OPA_COVER,0);lv_obj_set_style_radius(name_area,12,0);
     lv_obj_set_style_pad_all(name_area,12,0);lv_obj_set_style_border_width(name_area,1,0);
-    lv_obj_set_style_border_color(name_area,lv_color_hex(0x36506a),0);
+    lv_obj_set_style_border_color(name_area,lv_color_hex(LINE),0);
     lv_obj_set_style_border_width(name_area,2,LV_PART_CURSOR);lv_obj_set_style_border_color(name_area,lv_color_hex(ACCENT),LV_PART_CURSOR);
-    lv_obj_set_style_bg_color(name_area,lv_color_hex(CARD),0);lv_textarea_set_max_length(name_area,32);lv_textarea_set_text(name_area,name);
+    lv_obj_set_style_bg_color(name_area,lv_color_hex(CARD),0);lv_textarea_set_max_length(name_area,speech?64:32);lv_textarea_set_text(name_area,speech?"":name);
+    if(speech) {
+        lv_textarea_set_placeholder_text(name_area,"请输入中文、英文或数字");
+        lv_obj_set_style_text_color(name_area,lv_color_hex(MUTED),LV_PART_TEXTAREA_PLACEHOLDER);
+    }
     lv_textarea_set_cursor_pos(name_area,LV_TEXTAREA_CURSOR_LAST);
-    composition_label=text(parent,"",24,338,432,&ky50_font_20,ACCENT);
-    button(parent,12,380,48,52,"<",candidate_move,-1);
-    for(int i=0;i<5;i++) {lv_obj_t *b=button(parent,66+i*70,380,64,52,NULL,choose_candidate,i);candidate_labels[i]=text(b,"",0,10,64,&ky50_font_24,TEXT);}
-    button(parent,420,380,48,52,">",candidate_move,1);
-    keyboard=lv_buttonmatrix_create(parent);lv_obj_set_pos(keyboard,8,450);lv_obj_set_size(keyboard,464,384);
+    composition_label=theme_text(parent,"",24,speech?252:338,432,&ky50_font_20,ACCENT);
+    int y=speech?288:380;
+    button(parent,12,y,48,52,"<",candidate_move,-1);
+    for(int i=0;i<5;i++) {lv_obj_t *b=button(parent,66+i*70,y,64,52,NULL,choose_candidate,i);candidate_labels[i]=theme_text(b,"",0,10,64,&ky50_font_24,TEXT);}
+    button(parent,420,y,48,52,">",candidate_move,1);
+    keyboard=lv_buttonmatrix_create(parent);lv_obj_set_pos(keyboard,8,speech?350:450);lv_obj_set_size(keyboard,464,speech?274:384);
     lv_obj_set_style_bg_color(keyboard,lv_color_hex(BG),0);lv_obj_set_style_border_width(keyboard,0,0);
     lv_obj_set_style_pad_all(keyboard,3,0);lv_obj_set_style_pad_gap(keyboard,5,0);
     lv_obj_set_style_text_font(keyboard,&ky50_font_20,LV_PART_ITEMS);lv_obj_set_style_text_color(keyboard,lv_color_hex(TEXT),LV_PART_ITEMS);
     lv_obj_set_style_bg_color(keyboard,lv_color_hex(CARD),LV_PART_ITEMS);
     lv_obj_set_style_bg_opa(keyboard,LV_OPA_COVER,LV_PART_ITEMS);lv_obj_set_style_radius(keyboard,8,LV_PART_ITEMS);
-    lv_obj_set_style_border_width(keyboard,1,LV_PART_ITEMS);lv_obj_set_style_border_color(keyboard,lv_color_hex(0x36506a),LV_PART_ITEMS);
-    lv_obj_set_style_bg_color(keyboard,lv_color_hex(0x286078),LV_PART_ITEMS|LV_STATE_PRESSED);
+    lv_obj_set_style_border_width(keyboard,1,LV_PART_ITEMS);lv_obj_set_style_border_color(keyboard,lv_color_hex(LINE),LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(keyboard,lv_color_hex(PRESSED),LV_PART_ITEMS|LV_STATE_PRESSED);
     lv_buttonmatrix_set_map(keyboard,numeric?number_map:upper?upper_map:lower_map);
     lv_obj_add_event_cb(keyboard,name_key,LV_EVENT_VALUE_CHANGED,NULL);
     if(!ime_available){chinese=0;message("拼音词典不可用，请使用英文");}
     update_candidates();
+}
+const char *ui_tts_text(void)
+{
+    return current==UI_TTS&&name_area?lv_textarea_get_text(name_area):"";
+}
+int ui_tts_level(void) { return tts_level; }
+void ui_tts_state(enum tts_status state)
+{
+    if(current!=UI_TTS)return;
+    tts_state=state;
+    const char *text=state==TTS_SYNTH?"正在合成语音":state==TTS_PLAYING?"正在播放":
+        state==TTS_DONE?"播放完成":state==TTS_FAILED?"合成或播放失败，请重试":
+        state==TTS_STOPPING?"正在停止":state==TTS_TOO_LONG?"文字过长，请分次播放":"最多 64 个字符";
+    message(text);
+    lv_label_set_text(tts_play_label,tts_busy()?"停止":"播放");
+    for(int i=0;i<8;i++) {
+        lv_obj_set_style_bg_color(tts_keys[i],lv_color_hex(i+1==tts_level?PRIMARY:CARD),0);
+        lv_obj_set_style_border_color(tts_keys[i],lv_color_hex(i+1==tts_level?ACCENT:LINE),0);
+        lv_obj_set_state(tts_keys[i],LV_STATE_DISABLED,tts_busy());
+    }
+}
+static void tts_control(lv_event_t *e)
+{
+    int id=(int)(intptr_t)lv_event_get_user_data(e);
+    if(tts_busy()) {
+        if(!id&&tts_state!=TTS_STOPPING)ui_tts_request(1);
+        return;
+    }
+    if(id<0) {
+        lv_textarea_set_text(name_area,"");composition[0]=0;candidate_page=0;
+        update_candidates();ui_tts_state(TTS_IDLE);
+    } else if(id>0) {
+        tts_level=id;ui_tts_state(TTS_IDLE);
+    } else if(*composition)message("请先选择汉字或切换英文");
+    else if(!*ui_tts_text() || strspn(ui_tts_text()," .-_@#/()")==strlen(ui_tts_text()))
+        message("请先输入文字或数字");
+    else ui_tts_request(0);
+}
+static void tts_page(void)
+{
+    chinese=1;numeric=upper=0;candidate_page=0;composition[0]=0;
+    heading("",UI_FACTORY);
+    theme_text(parent,"TTS测试",82,82,316,&ky50_font_24,TEXT);
+    lv_obj_set_y(message_label,704);
+    text_editor(1);
+    theme_text(parent,"音量",10,650,60,&ky50_font_20,TEXT);
+    for(int i=0;i<8;i++) {
+        char digit[]={(char)('1'+i),0};
+        tts_keys[i]=button(parent,74+i*50,638,45,54,digit,tts_control,i+1);
+    }
+    button(parent,24,750,144,80,"清空",tts_control,-1);
+    lv_obj_t *play=button(parent,180,750,276,80,NULL,tts_control,0);
+    theme_primary(play);
+    tts_play_label=theme_text(play,"",0,0,274,&ky50_font_24,TEXT);
+    lv_obj_center(tts_play_label);
+    ui_tts_state(TTS_IDLE);
 }
 static unsigned enrollment_kind=CREDENTIAL_PALM;
 static void registration_type(lv_event_t *e)
@@ -277,6 +384,7 @@ static void registration_type(lv_event_t *e)
     if(type>2){message("此注册方式暂未实现");return;}
     if(!u||u->deleting){message("用户不可用");return;}
     if((type==2?u->finger_state:type==0?u->face_state:u->palm_state)==CRED_REGISTERED){message("该方式已注册");return;}
+    if(type==2&&data.finger_offline){message("指纹模组不可用");return;}
     if(type==2?!data.finger_ready:type==0?!data.face_ready:!data.palm_ready){message("算法不可用");return;}
     enrollment_kind=type==2?CREDENTIAL_FINGER:type==0?CREDENTIAL_FACE:CREDENTIAL_PALM;
     AccessCommand c={.type=ACCESS_ENROLL,.local_id=u->local_id,.modality=enrollment_kind};if(!submit(&c))ui_show(UI_PALM_ENROLL,0);
@@ -285,16 +393,16 @@ static void types_page(void)
 {
     heading("选择注册方式",UI_USERS);AppUser *u=selected_user();
     if(!u){message("用户不存在，请返回");return;}
-    lv_obj_t *card=box(parent,24,180,432,110,CARD,255,12);show_avatar(card,u);
-    text(card,*u->name?u->name:"未设置姓名",82,12,340,&ky50_font_24,TEXT);
-    char id[64];snprintf(id,sizeof(id),"ID  %s",u->employee_id);text(card,id,82,54,340,&ky50_font_20,MUTED);
+    lv_obj_t *card=theme_box(parent,24,180,432,110,CARD,255,12);show_avatar(card,u);
+    theme_text(card,*u->name?u->name:"未设置姓名",82,12,340,&ky50_font_24,TEXT);
+    char id[64];snprintf(id,sizeof(id),"ID  %s",u->employee_id);theme_text(card,id,82,54,340,&ky50_font_20,MUTED);
     static const char *titles[]={"人脸","掌静脉","指纹","卡","密码"};
     int row=0;
     for(int i=0;i<5;i++) {
         if(!registration_enabled[i])continue;
         lv_obj_t *b=button(parent,24,316+row++*100,432,86,NULL,registration_type,i);
-        text(b,titles[i],22,26,150,&ky50_font_24,i<=2?TEXT:MUTED);
-        text(b,u->registered&(1u<<i)?"已注册":i<=2?"点击注册":"暂未实现",208,28,202,&ky50_font_20,i<=2?ACCENT:MUTED);
+        theme_text(b,titles[i],22,26,150,&ky50_font_24,i<=2?TEXT:MUTED);
+        theme_text(b,u->registered&(1u<<i)?"已注册":i<=2?"点击注册":"暂未实现",208,28,202,&ky50_font_20,i<=2?ACCENT:MUTED);
     }
 }
 static void enroll_page(void)
@@ -303,51 +411,53 @@ static void enroll_page(void)
     if(enrollment_kind==CREDENTIAL_FINGER) {
         lv_obj_set_style_bg_color(parent,lv_color_hex(BG),0);
         lv_obj_set_style_bg_opa(parent,LV_OPA_COVER,0);
-        text(parent,"请使用同一手指完成5次按压",24,230,432,&ky50_font_24,TEXT);
-        finger_round_label=text(parent,"第1次 / 共5次",24,298,432,&ky50_font_24,ACCENT);
-        progress_label=text(parent,"0%",24,360,432,&ky50_font_24,TEXT);
+        theme_text(parent,"请使用同一手指完成5次按压",24,230,432,&ky50_font_24,TEXT);
+        finger_round_label=theme_text(parent,"第1次 / 共5次",24,298,432,&ky50_font_24,ACCENT);
+        progress_label=theme_text(parent,"0%",24,360,432,&ky50_font_24,TEXT);
         progress_bar=lv_bar_create(parent);lv_obj_set_pos(progress_bar,40,420);lv_obj_set_size(progress_bar,400,24);
         lv_bar_set_range(progress_bar,0,100);lv_bar_set_value(progress_bar,0,LV_ANIM_OFF);
-        lv_obj_set_style_bg_color(progress_bar,lv_color_hex(0x36506a),0);
+        lv_obj_set_style_bg_color(progress_bar,lv_color_hex(LINE),0);
         lv_obj_set_style_bg_color(progress_bar,lv_color_hex(ACCENT),LV_PART_INDICATOR);
         lv_obj_set_style_bg_opa(progress_bar,LV_OPA_COVER,0);lv_obj_set_style_bg_opa(progress_bar,LV_OPA_COVER,LV_PART_INDICATOR);
         lv_obj_set_pos(message_label,28,492);lv_obj_set_width(message_label,424);
-        text(parent,"每次采集10帧\n采满后请抬起手指，保持离开2秒",28,630,424,&ky50_font_20,MUTED);
-        text(parent,"点击返回可取消本次注册",28,750,424,&ky50_font_20,MUTED);
+        theme_text(parent,"每次采集10帧\n采满后请抬起手指，保持离开2秒",28,630,424,&ky50_font_20,MUTED);
+        theme_text(parent,"点击返回可取消本次注册",28,750,424,&ky50_font_20,MUTED);
         message("请将同一手指放在指纹采集区");return;
     }
     /* Transparent middle: the main RGB preview and IR-derived overlay remain
      * at full-screen coordinates. No additional inset or rescaling. */
     lv_obj_set_style_bg_opa(parent,0,0);
-    box(parent,0,0,480,174,BG,220,0); /* Place below existing heading objects. */
+    theme_box(parent,0,0,480,174,BG,220,0); /* Place below existing heading objects. */
     lv_obj_move_to_index(lv_obj_get_child(parent,-1),0);
-    lv_obj_t *bottom=box(parent,0,674,480,180,BG,235,0);
-    text(bottom,enrollment_kind==CREDENTIAL_FINGER?"请保持同一手指在指纹采集区":enrollment_kind==CREDENTIAL_FACE?"请正对摄像头，并移开手掌":"请保持同一只手掌，手指朝上",12,10,456,&ky50_font_20,TEXT);
+    lv_obj_t *bottom=theme_box(parent,0,674,480,180,BG,235,0);
+    theme_text(bottom,enrollment_kind==CREDENTIAL_FINGER?"请保持同一手指在指纹采集区":enrollment_kind==CREDENTIAL_FACE?"请正对摄像头，并移开手掌":"请保持同一只手掌，手指朝上",12,10,456,&ky50_font_20,TEXT);
     progress_bar=lv_bar_create(bottom);lv_obj_set_pos(progress_bar,24,58);lv_obj_set_size(progress_bar,432,20);
     lv_bar_set_range(progress_bar,0,data.total>0?data.total:1);lv_bar_set_value(progress_bar,data.progress,LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(progress_bar,lv_color_hex(0x36506a),0);
+    lv_obj_set_style_bg_color(progress_bar,lv_color_hex(LINE),0);
     lv_obj_set_style_bg_color(progress_bar,lv_color_hex(ACCENT),LV_PART_INDICATOR);
     lv_obj_set_style_bg_opa(progress_bar,LV_OPA_COVER,0);lv_obj_set_style_bg_opa(progress_bar,LV_OPA_COVER,LV_PART_INDICATOR);
     lv_obj_set_style_radius(progress_bar,10,0);lv_obj_set_style_radius(progress_bar,10,LV_PART_INDICATOR);
-    progress_label=text(bottom,"准备采集",24,88,432,&ky50_font_24,TEXT);
-    text(bottom,"返回可取消本次注册",20,130,440,&ky50_font_20,MUTED);
+    progress_label=theme_text(bottom,"准备采集",24,88,432,&ky50_font_24,TEXT);
+    theme_text(bottom,"返回可取消本次注册",20,130,440,&ky50_font_20,MUTED);
     message(enrollment_kind==CREDENTIAL_FINGER?"正在准备指纹画面":"正在准备 RGB 画面和红外采集");
 }
 void user_ui_before_page(enum ui_page next)
 {
     if(current==UI_USER_NAME&&name_area)app_utf8_copy(name,sizeof(name),lv_textarea_get_text(name_area));
+    if(current==UI_TTS){composition[0]=0;candidate_page=0;upper=numeric=0;chinese=1;}
     if(current==UI_PALM_ENROLL&&next!=UI_PALM_ENROLL){AccessCommand c={.type=ACCESS_CANCEL};access_submit(&c);}
-    access_enable_recognition(next==UI_HOME);
+    access_enable_recognition(next==UI_HOME || next==UI_STANDBY);
     current=next;parent=message_label=employee_label=name_area=keyboard=composition_label=progress_bar=progress_label=selected_label=finger_round_label=NULL;
     for(int i=0;i<5;i++)candidate_labels[i]=NULL;
 }
 int user_ui_build(lv_obj_t *root,enum ui_page next)
 {
-    if(next<UI_USERS||next>UI_USERS_MANAGE)return 0;
+    if((next<UI_USERS||next>UI_USERS_MANAGE)&&next!=UI_TTS)return 0;
     parent=root;
     if(!ime_available)ime_available=ime_load("assets/ime/pinyin.tsv")==0;
     switch(next){case UI_USERS:users_page(0);break;case UI_USERS_MANAGE:users_page(1);break;
-    case UI_USER_ID:id_page();break;case UI_USER_NAME:name_page();break;
+    case UI_USER_ID:id_page();break;case UI_USER_NAME:text_editor(0);break;
+    case UI_TTS:tts_page();break;
     case UI_USER_TYPES:types_page();break;case UI_PALM_ENROLL:enroll_page();break;default:break;}
     return 1;
 }

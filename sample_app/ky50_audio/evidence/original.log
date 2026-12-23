@@ -1,0 +1,25 @@
+dac_probe: OK
+ky50_play: OK
+ky50_ao.ko: OK
+run.sh: OK
+rst_k13.sh: OK
+custom.wav: OK
+KY50 play 1/1 volume=32
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=163800 duration=3.4125 s filter=linear gain=100% peak=14847
+PLAY bytes=655200 elapsed=4.936 s (includes lead/tail silence) rc=0
+56719668ca55b69bcda189cb4af98db991091561097cc2fbbfe13f364caf9cd1  original.dat
+[ 1666.366648] ky50_ao: I2S3 47999 Hz DAC=0xf0f00007 gain=32 SPK_EN=0 mux=0/0
+[ 1671.090482] ky50_ao: rc=0 ms=4921 periods=246/246 ack=29526 irq=0x1000 DAC=0x781e0007 shutdown=1
+ gpio-440 (                    |ky50-lineout-disable) in  lo
+ gpio-495 (                    |ky50-speaker-shutdow) out hi
+56719668ca55b69bcda189cb4af98db991091561097cc2fbbfe13f364caf9cd1  /tmp/ky50-audio-Wt9FekT3/original.dat
+windows 121176 median reads/window 88.0
+Start offset (s) 1.2896875
+Fixed-rate correlation 0.8643
+Fitted lag change 106.3 ppm, offset -2.49 samples, 16 windows
+Time-adjusted correlation 0.9777
+100..1000 Hz correlation 0.9966
+100..3500 Hz correlation 0.9892
+0.4 s segments [0.987, 0.994, 0.993, 0.985, 0.985, 0.987, 0.99, 0.987, 0.931]
+100..6800 Hz correlation 0.9808
+Diagnostic proxy only. No acoustic capture.

@@ -1,0 +1,197 @@
+KY50 5-inch 2026-12-14, cold boot, SSH + NFS. Filtered kernel log, time in seconds since boot.
+[  108.730976] mmc0: SDHCI controller on 4320000.wifi-sd [4320000.wifi-sd] using DMA
+[  108.731064] ky50_wifi: PWR_GPIO10 enabled, SDIO1 registered
+[  118.000184] wslow: delay=5 CMD0 tx_mismatch=0 resp_start=-1 data=-
+[  118.005717] wslow: delay=5 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[  118.033270] wslow: delay=5 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[  118.059973] wslow: delay=5 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[  118.176063] wslow: delay=12 CMD0 tx_mismatch=0 resp_start=-1 data=-
+[  118.189266] wslow: delay=12 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[  118.223888] wslow: delay=12 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[  118.256057] wslow: delay=12 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[  118.348100] wslow: delay=2 CMD0 tx_mismatch=0 resp_start=-1 data=-
+[  118.354562] wslow: delay=2 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[  118.377733] wslow: delay=2 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[  118.407515] wslow: delay=2 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[  118.559283] wtest: CMD5 gpio bits=130 reads=704 ns=374467 1111111010001010000000000000000000000000000000001011011111111111111111111111111111111111111111111111111111111111111111111111111111
+[  118.583593] wtest: CMD5 gpio bits=129 reads=706 ns=360820 111111010001010000000000000000000000000000000001011011111111111111111111111111111111111111111111111111111111111111111111111111111
+[  118.586535] wtest: CMD5 good=0 timeout=10 crc=0 total=10
+[  133.770670] wslow: delay=2 CMD0 tx_mismatch=0 resp_start=-1 data=-
+[  133.776692] wslow: delay=2 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[  133.799741] wslow: delay=2 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[  133.829890] wslow: delay=2 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[  134.632081] wslow: delay=5 CMD0 tx_mismatch=0 resp_start=-1 data=-
+[  134.637844] wslow: delay=5 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[  134.660666] wslow: delay=5 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[  134.693114] wslow: delay=5 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[  135.491277] wslow: delay=12 CMD0 tx_mismatch=0 resp_start=-1 data=-
+[  135.509474] wslow: delay=12 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[  135.548030] wslow: delay=12 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[  135.585135] wslow: delay=12 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[  232.652937] wtest: CMD5 good=0 timeout=20 crc=0 total=20
+[  233.055255] wtest: CMD5 good=0 timeout=20 crc=0 total=20
+[  233.457060] wtest: CMD5 good=0 timeout=20 crc=0 total=20
+[  233.851601] wtest: CMD5 good=0 timeout=20 crc=0 total=20
+[  234.033480] wtest: CMD5 good=0 timeout=10 crc=0 total=10
+[  234.209724] wtest: CMD5 good=0 timeout=10 crc=0 total=10
+[  234.397672] wtest: CMD5 good=0 timeout=10 crc=0 total=10
+[  234.569111] wtest: CMD5 good=0 timeout=10 crc=0 total=10
+[  234.759164] wtest: CMD5 good=0 timeout=10 crc=0 total=10
+[  234.936973] wtest: CMD5 good=0 timeout=10 crc=0 total=10
+[  235.105671] wtest: CMD5 good=0 timeout=10 crc=0 total=10
+[  266.621452] wtest: CMD5 good=0 timeout=100 crc=0 total=100
+[  268.440636] wtest: CMD5 good=0 timeout=100 crc=0 total=100
+[  440.321482] ky50_sdprobe: CMD5 TX OK, no response start in 144 clocks
+[  440.344769] ky50_sdprobe: CMD5 TX OK, no response start in 144 clocks
+[  440.374778] ky50_sdprobe: CMD5 TX OK, no response start in 144 clocks
+[  440.402323] ky50_sdprobe: valid CMD5 replies=0/3
+[  440.402356] ky50_sdprobe: query result=-110, released host
+[  440.501575] ky50_sdprobe: CMD5 TX OK, no response start in 144 clocks
+[  440.524911] ky50_sdprobe: CMD5 TX OK, no response start in 144 clocks
+[  440.554892] ky50_sdprobe: CMD5 TX OK, no response start in 144 clocks
+[  440.582450] ky50_sdprobe: valid CMD5 replies=0/3
+[  440.582481] ky50_sdprobe: query result=-110, released host
+[  440.694086] ky50_sdprobe: meter step 1/5 CPU CMD=1 CLK=0 hold_ms=180
+[  440.894162] ky50_sdprobe: meter step 2/5 CPU CMD=0 CLK=0 hold_ms=180
+[  441.094300] ky50_sdprobe: meter step 3/5 CPU CMD=1 CLK=0 hold_ms=180
+[  441.294440] ky50_sdprobe: meter step 4/5 CPU CMD=1 CLK=1 hold_ms=180
+[  441.494580] ky50_sdprobe: meter step 5/5 CPU CMD=1 CLK=0 hold_ms=180
+[  441.693230] ky50_sdprobe: meter result=0, released host
+[  594.306691] ky50_sdprobe: begin query
+[  594.345427] ky50_sdprobe: CMD5 TX OK, no response start in 144 clocks
+[  594.368739] ky50_sdprobe: CMD5 TX OK, no response start in 144 clocks
+[  594.398719] ky50_sdprobe: CMD5 TX OK, no response start in 144 clocks
+[  594.426261] ky50_sdprobe: valid CMD5 replies=0/3
+[  594.426297] ky50_sdprobe: query result=-110, released host
+[  594.490803] ky50_sdprobe: begin meter
+[  594.517818] ky50_sdprobe: meter step 1/5 CPU CMD=1 CLK=0 hold_ms=180
+[  594.717811] ky50_sdprobe: meter step 2/5 CPU CMD=0 CLK=0 hold_ms=180
+[  594.917836] ky50_sdprobe: meter step 3/5 CPU CMD=1 CLK=0 hold_ms=180
+[  595.117871] ky50_sdprobe: meter step 4/5 CPU CMD=1 CLK=1 hold_ms=180
+[  595.317906] ky50_sdprobe: meter step 5/5 CPU CMD=1 CLK=0 hold_ms=180
+[  595.516450] ky50_sdprobe: meter result=0, released host
+[  633.106029] cvi 4320000.wifi-sd: card claims to support voltages below defined range
+[  633.116564] mmc0: new high speed SDIO card at address 0001
+[  715.895223] rcheck: f0 rev=3 ocr=00200000 saved=50000000
+[  715.946151] rcheck: actual=50000000 rev=-1 valid=0 timeout=12 crc=0 last_rc=-110
+[  715.993914] rcheck: actual=25000000 rev=-1 valid=0 timeout=12 crc=0 last_rc=-110
+[  716.044577] rcheck: actual=12500000 rev=-1 valid=0 timeout=12 crc=0 last_rc=-110
+[  716.094461] rcheck: actual=5000000 rev=-1 valid=0 timeout=12 crc=0 last_rc=-110
+[  716.143971] rcheck: actual=1000000 rev=-1 valid=0 timeout=12 crc=0 last_rc=-110
+[  716.199328] rcheck: actual=400000 rev=-1 valid=0 timeout=12 crc=0 last_rc=-110
+[  747.382833] mmc0: card 0001 removed
+[  774.479422] ky50_sdprobe: begin query
+[  774.519203] ky50_sdprobe: CMD5 TX OK, no response start in 144 clocks
+[  774.550720] ky50_sdprobe: CMD5 TX OK, no response start in 144 clocks
+[  774.578017] ky50_sdprobe: CMD5 TX OK, no response start in 144 clocks
+[  774.605431] ky50_sdprobe: valid CMD5 replies=0/3
+[  774.605468] ky50_sdprobe: query result=-110, released host
+[  774.738555] ky50_sdprobe: begin meter
+[  774.766973] ky50_sdprobe: meter step 1/5 CPU CMD=1 CLK=0 hold_ms=180
+[  774.967062] ky50_sdprobe: meter step 2/5 CPU CMD=0 CLK=0 hold_ms=180
+[  775.166991] ky50_sdprobe: meter step 3/5 CPU CMD=1 CLK=0 hold_ms=180
+[  775.366971] ky50_sdprobe: meter step 4/5 CPU CMD=1 CLK=1 hold_ms=180
+[  775.566993] ky50_sdprobe: meter step 5/5 CPU CMD=1 CLK=0 hold_ms=180
+[  775.765510] ky50_sdprobe: meter result=0, released host
+[  940.118209] ky50_seq: EN low=0 clk=0 cmd=0 d3=0
+[  940.188274] ky50_seq: EN high=1 clk=0 cmd=0 d3=0 post=50
+[  941.208378] ky50_seq: rescans=3 card=0 actual=0
+[  941.548406] ky50_seq: EN low=0 clk=0 cmd=0 d3=0
+[  941.718386] ky50_seq: EN high=1 clk=0 cmd=0 d3=0 post=150
+[  942.738497] ky50_seq: rescans=3 card=0 actual=0
+[  943.078533] ky50_seq: EN low=0 clk=0 cmd=0 d3=0
+[  943.598609] ky50_seq: EN high=1 clk=0 cmd=0 d3=0 post=500
+[  944.619539] ky50_seq: rescans=3 card=0 actual=0
+[  944.958747] ky50_seq: EN low=0 clk=0 cmd=0 d3=0
+[  945.988856] ky50_seq: EN high=1 clk=0 cmd=0 d3=0 post=1000
+[  947.009018] ky50_seq: rescans=3 card=0 actual=0
+[  947.349004] ky50_seq: EN low=0 clk=0 cmd=0 d3=0
+[  949.429253] ky50_seq: EN high=1 clk=0 cmd=0 d3=0 post=2000
+[  950.449338] ky50_seq: rescans=3 card=0 actual=0
+[  950.790909] ky50_seq: EN low=0 clk=0 cmd=0 d3=0
+[  955.830260] ky50_seq: EN high=1 clk=0 cmd=0 d3=0 post=5000
+[  956.850058] ky50_seq: rescans=3 card=0 actual=0
+[  956.850068] ky50_seq: original limits restored after 6 groups
+[  995.980650] wtest: CMD5 good=0 timeout=25 crc=0 total=25
+[ 1001.906460] wtest: CMD5 good=0 timeout=25 crc=0 total=25
+[ 1035.606038] wtest: CMD5 good=0 timeout=10 crc=0 total=10
+[ 1036.317891] wtest: CMD5 good=0 timeout=10 crc=0 total=10
+[ 1037.167311] wtest: CMD5 good=0 timeout=10 crc=0 total=10
+[ 1039.225941] wtest: CMD5 good=0 timeout=10 crc=0 total=10
+[ 1040.222562] wslow: delay=5 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[ 1040.261271] wslow: delay=5 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[ 1040.292873] wslow: delay=5 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[ 1043.317890] wslow: delay=5 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[ 1043.343434] wslow: delay=5 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[ 1043.373268] wslow: delay=5 CMD5 tx_mismatch=0 resp_start=-1 data=-
+[ 1077.911239] RTW: rtl8189fs v5.11.6.0-2-gb9aa73b62.20211117
+
+Factory scan after leaving WL_REG_ON high for about 365 s
+1404.69 887.61
+ 80:      33590     GIC-0  88 Level     mmc0
+FACTORY_RTC delta=1 走时正常  2026-12-14 23:37:19
+UI page=6 feature=0
+UI page=17 feature=0
+FACTORY_J19 key=1 door=1 fire=1 D0=1 D1=1
+FACTORY_ETH link=1 speed=100 duplex=full ip=192.168.31.84
+FACTORY_RTC read rc=0
+FACTORY_WIFI rc=-19 count=0 strongest=0
+FACTORY_RTC delta=1 走时正常  2026-12-14 23:42:35
+1411.14 890.88
+ 80:      33629     GIC-0  88 Level     mmc0
+ky50_wifi loaded
+cfg80211 loaded
+8189fs loaded
+ky50_sdprobe absent
+clock:		0 Hz
+vdd:		0 (invalid)
+bus mode:	2 (push-pull)
+chip select:	0 (don't care)
+power mode:	0 (off)
+bus width:	0 (1 bits)
+timing spec:	0 (legacy)
+signal voltage:	0 (3.30 V)
+driver type:	0 (driver type B)
+No SDIO function at mmc0:0001:1
+wlan0 absent
+
+Factory scans (cold-ui.log then ui.log) and final state with standard SDK driver
+1489.41 936.10
+FACTORY_WIFI rc=-6 count=0 strongest=0
+FACTORY_WIFI rc=-19 count=0 strongest=0
+FACTORY_WIFI rc=-19 count=0 strongest=0
+FACTORY_WIFI rc=-19 count=0 strongest=0
+FACTORY_RTC read rc=0
+FACTORY_WIFI rc=-19 count=0 strongest=0
+FACTORY_RTC delta=1 走时正常  2026-12-14 23:43:38
+STATS elapsed=35 capture_fps=30.00 display_fps=29.20 frames=1035 page=17 eth=1
+STATS elapsed=40 capture_fps=30.19 display_fps=29.79 frames=1186 page=17 eth=1
+STATS elapsed=45 capture_fps=29.99 display_fps=29.99 frames=1336 page=17 eth=1
+FACTORY_WIFI rc=-19 count=0 strongest=0
+STATS elapsed=50 capture_fps=29.98 display_fps=29.58 frames=1486 page=17 eth=1
+ky50_wifi loaded
+cfg80211 loaded
+8189fs loaded
+ky50_sdprobe absent
+clock:		0 Hz
+vdd:		0 (invalid)
+bus mode:	2 (push-pull)
+chip select:	0 (don't care)
+power mode:	0 (off)
+bus width:	0 (1 bits)
+timing spec:	0 (legacy)
+signal voltage:	0 (3.30 V)
+driver type:	0 (driver type B)
+No SDIO function at mmc0:0001:1
+wlan0 absent
+8189fs                835584  0
+ky50_io                16384  1
+ky50_wifi              16384  0 [permanent]
+cfg80211              180224  1 8189fs
+ky50_touch             16384  0
+ky50_cards             16384  0
+ky50_lights            16384  1
+ky50_relay             16384  0
+ky50_i2c1              16384  0
+fc8d2d4fef72b471427f77679e469dcf24cc8a48541371e5f93998435066d188  /proc/1542/exe
+c5b0c02d3284ea6ca33bde34bf72d5300f3bd30acfd72206c72a40c6c5865d16  /tmp/ky50-peripherals/nfs/ky50_peripheral_K8EQICxy/runtime/8189fs.ko

@@ -12,12 +12,15 @@ static VIDEO_FRAME_INFO_S output;
 static VB_BLK output_block = VB_INVALID_HANDLE;
 enum { OUT_STRIDE = 1472, OUT_SIZE = OUT_STRIDE * HEIGHT };
 
-int camera_display_start(void)
+enum panel_start { PANEL_COLD, PANEL_COLD_DEFER_BL, PANEL_KEEP_STREAM };
+
+static int start_panel(enum panel_start mode)
 {
+	const int keep_stream = mode == PANEL_KEEP_STREAM;
 	display_lock = open("/tmp/ky50-lcd.lock", O_CREAT | O_RDWR | O_CLOEXEC, 0600);
 	if (display_lock < 0 || flock(display_lock, LOCK_EX | LOCK_NB)) return -1;
 	setenv("KY50_DIAG_PAYLOAD_CRC", "1", 1);
-	if (board_prepare()) return -1;
+	if (board_prepare(keep_stream)) return -1;
 	struct combo_dev_cfg_s cfg = {
 		.devno = 0,
 		.lane_id = {MIPI_TX_LANE_0, MIPI_TX_LANE_1, MIPI_TX_LANE_CLK, -1, -1},
@@ -30,12 +33,15 @@ int camera_display_start(void)
 	};
 	struct hs_settle_s hs = {.prepare = 4, .zero = 16, .trail = 8};
 	dsi_fd = open(MIPI_TX_NAME, O_RDWR | O_NONBLOCK | O_CLOEXEC);
-	if (dsi_fd < 0 || check(mipi_tx_disable(dsi_fd), "MIPI disable")) return -1;
+	if (dsi_fd < 0) return -1;
 	dsi_configured = 1;
-	if (check(mipi_tx_cfg(dsi_fd, &cfg), "MIPI configure") ||
-	    check(mipi_tx_set_hs_settle(dsi_fd, &hs), "HS 4/16/8") ||
-	    check(ioctl(dsi_fd, MIPI_TX_GET_DEV_CFG, &cfg), "actual MIPI timing") ||
-	    initialize_st7102()) return -1;
+	/* A live U-Boot stream already owns the right PLL, lanes and HS mode.
+	 * Only read hardware timing for VO. Even enabling HS again toggles it. */
+	if (!keep_stream && (check(mipi_tx_disable(dsi_fd), "MIPI disable") ||
+	    check(mipi_tx_cfg(dsi_fd, &cfg), "MIPI configure") ||
+	    check(mipi_tx_set_hs_settle(dsi_fd, &hs), "HS 4/16/8"))) return -1;
+	if (check(ioctl(dsi_fd, MIPI_TX_GET_DEV_CFG, &cfg), "actual MIPI timing")) return -1;
+	if (!keep_stream && initialize_st7102()) return -1;
 	VO_PUB_ATTR_S pub = {.enIntfType = VO_INTF_MIPI, .enIntfSync = VO_OUTPUT_USER,
 		.stSyncInfo = {.bSynm = CVI_TRUE, .bIop = CVI_TRUE, .u16FrameRate = 60,
 			.u16Vact = HEIGHT, .u16Vbb = cfg.sync_info.vid_vbp_lines, .u16Vfb = cfg.sync_info.vid_vfp_lines,
@@ -43,7 +49,8 @@ int camera_display_start(void)
 			.u16Hpw = cfg.sync_info.vid_hsa_pixels, .u16Vpw = cfg.sync_info.vid_vsa_lines,
 			.bIhs = CVI_TRUE, .bIvs = CVI_TRUE}};
 	if (check(CVI_VO_SetPubAttr(0, &pub), "VO attributes") ||
-	    check(mipi_tx_enable(dsi_fd), "MIPI enable") || check(CVI_VO_Enable(0), "VO enable")) return -1;
+	    (!keep_stream && check(mipi_tx_enable(dsi_fd), "MIPI enable")) ||
+	    check(CVI_VO_Enable(0), "VO enable")) return -1;
 	vo_enabled = 1;
 	VO_VIDEO_LAYER_ATTR_S layer = {.stDispRect = {0,0,WIDTH,HEIGHT}, .stImageSize = {WIDTH,HEIGHT},
 		.u32DispFrmRt = 60, .enPixFormat = PIXEL_FORMAT_RGB_888};
@@ -59,9 +66,14 @@ int camera_display_start(void)
 		.enRemapMode = VB_REMAP_MODE_CACHED, .acName = "ky50-camera-display"};
 	video_pool = CVI_VB_CreatePool(&pool);
 	if (video_pool == VB_INVALID_POOLID) return -1;
-	if (gpio_set(backlight_fd, 1, 0)) return -1;
+	if (mode == PANEL_COLD && gpio_set(backlight_fd, 1, 0)) return -1;
 	printf("DISPLAY 480x854 RGB888 stride=1472 HS=4/16/8 clock=%u; top=IR bottom=RGB\n", cfg.pixel_clk);
 	return 0;
+}
+
+int camera_display_start(void)
+{
+	return start_panel(PANEL_COLD);
 }
 
 int camera_display_begin(void)

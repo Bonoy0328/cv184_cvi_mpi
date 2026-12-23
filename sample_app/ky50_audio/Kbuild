@@ -1,0 +1,2 @@
+obj-m := ky50_ao.o ky50_ai.o
+ccflags-y += -I$(srctree)/sound/soc/cvitek

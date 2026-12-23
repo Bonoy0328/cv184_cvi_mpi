@@ -77,6 +77,17 @@ int main(int argc,char **argv)
     char path[256];snprintf(path,sizeof(path),"%s/face_ir_calibration.conf",dir);
     assert(face_ir_calibration_init(empty,path)==0); /* common bundled profile */
     assert(face_ir_calibration_map(&p,540,960,&pair,&out)==1);
+    for(int j=0;j<10;++j)assert(fabs(out.keypoints[j]-ir.keypoints[j])<.01);
+    /* Original factory profile: compare R(profile(R(point))) in pixels. */
+    assert(!face_ir_calibration_init(empty,"assets/face_ir_calibration.conf"));
+    assert(face_ir_calibration_map(&p,540,960,&pair,&out)==1);
+    for(int i=0;i<10;i+=2) {
+        double x=(539-p.keypoints[i])/540.,y=(959-p.keypoints[i+1])/960.;
+        double a=539-540*(.996416106491*x-.0186078559941*y+.0630928595117);
+        double b=959-960*(-.00075608488111*x+.997702591056*y+.00527814687226);
+        assert(fabs(out.keypoints[i]-a)<.001&&fabs(out.keypoints[i+1]-b)<.001);
+    }
+    assert(!face_ir_calibration_init(empty,path));
     assert(!face_ir_calibration_begin(2000));
     face_ir_calibration_status(182001,&state);assert(state.state==FACE_IR_ERROR);
     assert(face_ir_calibration_map(&p,540,960,&pair,&out)==1);

@@ -1,0 +1,38 @@
+FACTORY_TTS level=4 pid=3830
+TTS first_pcm_ms=639.2 samples=13800
+TTS first_write_ms=733
+TTS Mandarin frames=207 pcm=ba55d061
+TTS Mandarin frames=81 pcm=745f519a
+TTS segments=2 samples=87600
+TTS producer_ms=1477.9 rc=1
+TTS first_dma_ms=939 frames=175200 gap_ms=0 total_ms=4640
+FACTORY_TTS pid=3830 result=done status=0
+FACTORY_TTS level=4 pid=3874
+TTS first_pcm_ms=651.1 samples=13800
+TTS first_write_ms=744
+TTS Mandarin frames=207 pcm=ba55d061
+TTS Mandarin frames=81 pcm=745f519a
+TTS segments=2 samples=87600
+TTS producer_ms=1544.2 rc=1
+TTS first_dma_ms=941 frames=175200 gap_ms=0 total_ms=4646
+FACTORY_TTS pid=3874 result=done status=0
+FACTORY_TTS level=4 pid=3889
+TTS first_pcm_ms=633.9 samples=13800
+TTS first_write_ms=740
+TTS Mandarin frames=207 pcm=ba55d061
+TTS Mandarin frames=81 pcm=745f519a
+TTS segments=2 samples=87600
+TTS producer_ms=1492.6 rc=1
+TTS first_dma_ms=932 frames=175200 gap_ms=0 total_ms=4636
+FACTORY_TTS pid=3889 result=done status=0
+FACTORY_TTS level=4 pid=3904
+TTS first_pcm_ms=615.3 samples=13800
+TTS first_write_ms=712
+TTS Mandarin frames=207 pcm=ba55d061
+TTS Mandarin frames=81 pcm=745f519a
+TTS segments=2 samples=87600
+TTS producer_ms=1438.6 rc=1
+FACTORY_TTS pid=3904 result=cancel status=15
+STATS elapsed=340 capture_fps=24.40 display_fps=24.20 frames=7958 page=21 eth=1
+FACE_STATS source=RGB pipe=1 input=540x960 NV12 frames=3399 hits=0 errors=0
+STATS elapsed=345 capture_fps=24.19 display_fps=24.39 frames=8079 page=21 eth=1

@@ -1,8 +1,23 @@
 # ky50_ui 开发指南
 
-更新日期：2026-11-15，北京时间。适用于 CV1842HP / KY50、480×854 ST7102、双 GC2083 和当前 CV184X SDK。本文是主应用后续开发的入口；硬件排查过程保留在 [UI 与预览历史开发记录](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md)。
+更新于 2026-12-22，适用于 CV1842HP / KY50、480×854 ST7102 和双 GC2083。当前交付为五寸 K13/K15 改线板，RTC 测试已完成。硬件、版本和实测范围见 [UI 与预览开发记录](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-rtc-auto)。
+
+<a id="ky50-current"></a>
 
 ## 1. 当前工作状态
+
+| 接手任务 | 当前实现和入口 |
+|---|---|
+| 复现本次交付 | 先核对 J10.12 LCD_RST 已改接 K13，U15 第 12 脚 WIFI_CHIP_EN 已改接 K15。按第 10 节构建应用，按 [README 的 K13 构建步骤](README.md#ky50-k13-build) 构建配套引导和文件系统。[USB 包和验收清单](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-rtc-usb) |
+| RTC 时钟 | [首页与待机时间源](README.md#ky50-rtc)由 [rtc_clock.c](rtc_clock.c) 维护，网络授时见 [factory_time.c](factory_time.c)，U7 读写见 [factory_rtc.c](factory_rtc.c)。[工厂复测与排障](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-rtc-check) |
+| 显示与摄像头 | 提前显示使用 `keep-dsi`。RGB、IR 必需，显示和算法输入同向。J7 可选，离线时保留指纹模板和双摄业务。[切换与降级记录](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-camera-rotation) |
+| 掌静脉 | [R7、三维角度和同帧校验](../../../libpva_face/掌静脉开发与维护记录.md)。异步提交时复制整个 `HandPoseRes_t` 和同帧 Y。角度文字仅供调试，本次交付关闭 |
+| 成功播报 | 三种生物识别共用成功事件。K13 播报注册姓名，缺失时只说“你好，识别成功”。[第 15 节](#ky50-k13-audio) 说明如何修改、测试和定位异常 |
+| 工厂页与待机 | [待机唤醒](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-ui-standby) 和身份确认独立。[K15 Wi-Fi 连接](README.md#ky50-wlan)已通过实板扫描、WPA2、DHCP、重连和忘记网络测试。原厂 RTL8189FS 驱动随 K15 运行目录部署，旧 L14 版本单独选择。RTL8189FTV 无蓝牙测试 |
+
+### 1.1 早期验收记录（2026-11）
+
+以下保留当时的检测、注册、离场和性能数据。第 14 节补充指纹接入，当前版本的显示方向、可选模组和音频以本页上表为准。
 
 **人脸集成阶段已完成。2026-11-15已增加DVP指纹，三路接入与存在检测实测见§14，用户已完成注册并确认人脸、掌静脉正常；指纹匹配灵敏度按用户要求暂缓处理；已完成RGB预览下三路性能优化，用户已确认本轮三种识别、优先级、双框、提示/继电器及DVP注册方向/返回RGB正常。** 已完成应用接入、注册/识别业务路径、独立 UUID、双框绘制、性能优化、参数页面及实时配置，并完成构建、自动化回归、板端 SDK 验证和现场交互确认。工程接入完成与量产准确率验收分别记录。
 
@@ -94,6 +109,8 @@
 | [ui.h](ui.h)、[ui.c](ui.c)、[user_ui.c](user_ui.c) | 页面、触摸回调、参数草稿、异步操作状态和人员流程 |
 | [settings.c](settings.c)、[ir_exposure.c](ir_exposure.c)、[factory.c](factory.c) | 预览选择持久化、IR AE 反馈、工厂硬件测试；不要与识别策略混为一层 |
 | [relay_control.c](relay_control.c)、[kernel/ky50_relay.c](kernel/ky50_relay.c) | UI线程非阻塞发脉冲，内核负责定时关闭、重触发和退出关闭 |
+| [factory.c](factory.c)、[tts_task.cpp](tts_task.cpp)、[tts_mandarin.cpp](tts_mandarin.cpp) | 识别播报队列、工厂音频互斥、语音合成与视觉推理调度 |
+| [text_frontend.hpp](../tts_cv184x/text_frontend.hpp)、[ky50_play.c](../ky50_audio/ky50_play.c)、[ky50_ao.c](../ky50_audio/ky50_ao.c) | 姓名与通用提示、流式 PCM 滤波、功放和 DMA |
 | `tools/`、`evidence/` | 可重现测试工具和分阶段验证结论 |
 
 `UI_PALM_ENROLL` 是既有枚举名，目前两种注册共用该页面，根据 `enrollment_modality` 分支；新增功能不要仅凭名字推断只支持掌静脉。
@@ -168,8 +185,8 @@ flowchart LR
 
 | 用途 | 摄像头 / 数据格式 | 当前处理 |
 | --- | --- | --- |
-| 掌静脉 | IR pipe0，I2C3 `0x37`，算法使用 Y | 1920×1080 → VPSS 960×540 → GDC硬件逆时针90° → 540×960整帧，无裁剪；兼容接口缓冲的 UV 填128 |
-| 人脸 | RGB pipe1，I2C3 `0x3f`，算法使用 NV12 | 1920×1080 → VPSS 960×540 → GDC硬件逆时针90° → 540×960；真实 VU 转为 UV，保留彩色信息 |
+| 掌静脉 | IR pipe0，I2C3 `0x37`，算法使用 Y | 1920×1080 → VPSS 960×540 → GDC硬件顺时针90° → 540×960整帧，无裁剪；兼容接口缓冲的 UV 填128 |
+| 人脸 | RGB pipe1，I2C3 `0x3f`，算法使用 NV12 | 1920×1080 → VPSS 960×540 → GDC硬件顺时针90° → 540×960；真实 VU 转为 UV，保留彩色信息 |
 | 屏幕 | 当前预览源，480×854 RGB/ARGB | 独立缩放、旋转和显示裁剪；不要拿屏幕裁剪图代替算法整帧 |
 
 这里的“RGB人脸”指 RGB 摄像头；`pvaGetFacePose` / `pvaGetFaceFeat` 实际接收紧密排列的 **NV12**，不是 RGB888，也不是 NV21。算法半尺寸来自硬件 VPSS；不能把它写成“ISP已直接输出540×960”。当前缩放 group1由采集线程顺序服务 IR/RGB，模型内部输入尺寸也不等于应用输入尺寸。两种算法仍接收紧密排列的540×960：GDC产生的576×960存储宽度及36像素右侧padding必须去除。真实UV只交换VU/UV，不得换成中性UV。
@@ -186,13 +203,17 @@ flowchart LR
 
 ### 5.1 固定旋转与预览颜色转换
 
-RGB/IR预览与两种算法使用GDC的`ROTATION_270`，即逆时针90°。预览链路为group0缩放864×486 → GDC → group2按内容坐标(2,4)裁为480×854并转RGB888。IR预览仍直接使用Y转灰度，RGB/IR切换不重建采集器。DVP保持原软件路径。
+RGB/IR 预览与两种算法使用 GDC 的 `ROTATION_90`，即顺时针 90°。预览链路为group0缩放864×486 → GDC → group2按内容坐标(4,6)裁为480×854并转RGB888。IR预览仍直接使用Y转灰度，RGB/IR切换不重建采集器。DVP保持原软件路径。
 
-**两级缓冲池都必须按旋转要求分配。** 当前BSP在启用GDC时，也把VPSS中间帧宽、高均向64对齐；只扩大GDC输出池会造成UV跨块损坏。group0中间分配896×512，GDC输出512×896；有效内容486×864，偏移L0/R26/T32/B0。group1中间960×576，GDC输出576×960；有效内容540×960，偏移L0/R36/T0/B0。必须使用实际stride和offset，不能把padding当裁剪内容。
+**两级缓冲池都必须按旋转要求分配。** 当前BSP在启用GDC时，也把VPSS中间帧宽、高均向64对齐；只扩大GDC输出池会造成UV跨块损坏。group0中间分配896×512，GDC输出512×896；有效内容486×864，偏移L26/R0/T0/B32。group1中间960×576，GDC输出576×960；有效内容540×960，偏移L36/R0/T0/B0。必须使用实际stride和offset，不能把padding当裁剪内容。
 
-RGB888不能直接使用这版BSP的GDC旋转接口。因此先对NV21旋转，再由group2硬件CSC；不得调用RGB888的`SetChnRotation`，即使角度为0也会报错。group2 crop相对于有效内容；VPSS会再加帧offset，不可重复加32行。默认CSC矩阵按全范围Y处理，应用通过当前BSP的`VPSS_SET_GRP_CSC_CFG`明确设置与`pixels_nv21`相同的有限范围Y矩阵；该内部UAPI仅用于group2，升级BSP时必须复核ABI。group1不能套用这个矩阵。
+RGB888不能直接使用这版BSP的GDC旋转接口。因此先对NV21旋转，再由group2硬件CSC；不得调用RGB888的`SetChnRotation`，即使角度为0也会报错。group2 crop相对于有效内容；VPSS会再加帧offset，不可重复加偏移。默认CSC矩阵按全范围Y处理，应用通过当前BSP的`VPSS_SET_GRP_CSC_CFG`明确设置与`pixels_nv21`相同的有限范围Y矩阵；该内部UAPI仅用于group2，升级BSP时必须复核ABI。group1不能套用这个矩阵。
 
 初始化硬件旋转失败回退软件路径；可用`KY50_ROTATION=software`作诊断对照，`KY50_PREVIEW_CSC=software`单独关闭硬件颜色转换。运行中CSC组不可用时回退软件颜色转换。每次停机先停止并释放VPSS/GDC作业，再解绑并销毁各私有池。不得让上一代源的帧进入新源，也不能热卸载VO。
+
+切换并行采集的预览源时，只重建预览组和预览颜色转换组。group1 和指纹 group7 保留。若硬件旋转后的预览或算法帧获取失败，放弃本进程后续 GDC 旋转，重建软件路径并重试同一张 VI 输入。重试失败仍按采集失败处理。观察日志中的 `ROTATION GDC` 和 `ROTATION_PIPELINE`，软件旋转会降低帧率。
+
+旧双摄校准文件 `rgb1_ir0_ccw90_nv12` 校验通过后仅在内存中转换。设旧仿射为 A，翻转为 R(x,y)=(539-x,959-y)，则新映射为 R(A(R(x,y)))。重新校准写入 `rgb1_ir0_cw90_nv12`，再次加载时直接使用。图像已经旋转，显示层只需按 HandViewport 缩放和裁剪。
 
 ## 6. 离场、显示防抖和识别去重分别维护
 
@@ -288,33 +309,38 @@ strong_liveness=1
 
 新增语音、联网或导出时，消费已确认的业务事件，保持人员ID和模态信息，耗时动作另设有界工作队列。继电器已有独立成功序号与内核定时协议；以后增加时段/权限组等条件，应在发布成功事件前判断，不能靠隐藏绿框代替授权条件。
 
+<a id="ky50-app-build"></a>
+
 ## 10. 构建、发布与验证
 
-在应用源码目录执行，按改动范围选择检查；文档改动只检查链接与内容，不需要重新编译或重启设备。
+在应用源码目录的 Bash 中执行。下列参数复现五寸 K13 应用。裸 `make` 默认选择 C25 且三项算法均关。只改文档时检查链接与内容即可。
 
-```sh
-# 应用构建；SDK没变时无需重新生成模型或静态库。
-make -j8
+```bash
+flags=(KY50_LCD_RST_K13=1 KY50_WIFI_EN_K15=1 KY50_EARLY_DISPLAY=1 KY50_ENABLE_FACE=1
+       KY50_ENABLE_PALM=1 KY50_ENABLE_FINGERPRINT=1 KY50_SHOW_PALM_ANGLES=0)
+make -j6 "${flags[@]}" package
+(cd build/deploy && sha256sum -c SHA256SUMS)
+cat build/board/ky50_features.h
 
 # 界面和业务检查，先完成主机公共对象，测试目标顺序执行。
-make -j8 TARGET=host
+make -j6 "${flags[@]}" TARGET=host ui_preview
 mkdir -p build/previews
 ./ui_preview build/previews
-make access-test biometric-test overlay-test queue-test exposure-test
-./tools/run_async_tests.sh
+make factory-test
+make access-test biometric-test fingerprint-test async-test overlay-test queue-test exposure-test
+make tts-test
+make -C ../ky50_audio test WAV="$PWD/assets/spk/long.wav"
 ../../../libpva_face/tests/run_face_api_tests.sh
-
-# 需要上板交付时生成程序、模块和运行资产。
-make -j8 package
 ```
 
 测试默认含ASan/UBSan。若当前执行环境只因ptrace限制导致LeakSanitizer失败，可给测试命令加 `ASAN_OPTIONS=detect_leaks=0` 并记录原因，不能因此关闭其他检查或忽略断言失败。不同 `make` 进程不要同时重建同一目标对象。
 
 修改 `libpva_face` 后，按 [SDK说明](../../../libpva_face/README.cv184x.md) 生成交付库，再同步、强制重链接：
 
-```sh
+```bash
+# 沿用上面的 flags 数组，在同一 Bash 会话中执行
 make pva-sync
-make -j8 -W pva/lib/libpva.a package
+make -j6 "${flags[@]}" -W pva/lib/libpva.a package
 sha256sum ../../../libpva_face/build/cv184x-delivery/lib/libpva.a pva/lib/libpva.a
 sha256sum build/deploy/ky50_ui
 ```
@@ -346,6 +372,7 @@ cat /mnt/system/ky50-data/app.conf
 | 离场、参数 | N-1次保持/N次离场、命中/错误打断、不同模态不同值、保存当场生效、失败回滚、重启保留；不要用可配置成功冷却误判离场 |
 | 取帧、线程、叠框 | 旧epoch丢弃、缓冲所有权、丢弃帧不算漏检、同时双框、倾斜手掌防闪、离场再进入；`queue-test`、`overlay-test` |
 | 图像/预处理 | 主机与ARM像素比较、真实UV/stride、尺寸和坐标；`pixel_check`及SDK前处理测试 |
+| RTC、网络校时 | 运行 `make factory-test`。离线先读 U7，联网后查 `RTC_AUTO verified U7`。验证首页秒数和待机分钟跨界。J21 掉电测试先隔离网络，防止自动校准覆盖原始读数。 |
 | 外设、媒体生命周期 | 切源/退出重入、正常stop、故障恢复及实际物理效果；不能仅凭API返回成功验收 |
 
 真实SDK参数隔离测试见 `tools/face_parameters_probe.cpp` 与参数验证记录；运行前停止媒体应用，使用独立临时配置和空模板库。该工具拒绝复用已存在的测试目录，失败重试前先确认遗留文件归属，不要误指正式数据。
@@ -387,7 +414,9 @@ GC0328 在 Page0 的 `0x43 bit0` 开启 `Inverse_color`。本板实测它也反�
 
 > 使用2026-11-16更新的SDK时，指纹预处理和有效样本条件以§14.2为准；本节原PPI/AREA整图流程与耗时为历史记录。
 
-新增指纹存在检测 `pvaDetectFingerprint`，三路同时采集与检测，认证优先级为指纹 > 掌静脉 > 人脸。无指纹时不调用指纹特征/匹配，面积达标的指纹或指纹采集异常时不允许低优先级认证结果提交；108面积不足只保持接触/离场状态，不抢占认证（见§14.2）。所有算法图像在异步队列中独立持有；使用每次新 DVP 帧的单调 sample_id，不能用重复帧累加注册进度或匹配次数。SDK 生命周期需要等待检测线程和认证线程结束。
+2026-12-16 起，应用以双 GC2083 为必选，GC0328 为可选。并行初始化检查 ID、启动和首帧，pipe2 首帧等待上限 500 ms。失败时只回收 DVP 资源，保留共享 MCLK 和双摄。设备离线后通过 `access_set_finger_online` 解除指纹对人脸、掌静脉的阻塞，保留 SDK 模板读写能力。工作中连续 1.2 秒缺帧也按离线处理，若底层仍在采集，重新收到 DVP 帧时恢复指纹检测。离线本身不计作手指抬起。RTSP 在开启时按实际可用设备建立两路或三路，健康检查以 RGB 和 IR 为准。
+
+新增指纹存在检测 `pvaDetectFingerprint`，三路同时采集与检测，认证优先级为指纹 > 掌静脉 > 人脸。无指纹时不调用指纹特征/匹配，面积达标的指纹或在线模组短时丢帧时不允许低优先级认证结果提交；108面积不足只保持接触/离场状态，不抢占认证（见§14.2）。所有算法图像在异步队列中独立持有；使用每次新 DVP 帧的单调 sample_id，不能用重复帧累加注册进度或匹配次数。SDK 生命周期需要等待检测线程和认证线程结束。
 
 DVP 原始 640×480 YUYV，在 `media_fingerprint_frame` 取 Y 并逆时针 90° 成为完整 480×640 GRAY8。保留已验证 GC0328 `0x43=0x01` 的传感器极性，不进行二次反相、屏幕裁剪或屏幕缩放。检测存在只检查中心 ROI，模型特征预处理保持 SDK 已验证的 PPI/AREA 算法，不能把屏幕预览图当作模型输入。具体样本与 ARM 耗时见 `evidence/fingerprint/VALIDATION.md`。
 
@@ -410,7 +439,7 @@ DVP 原始 640×480 YUYV，在 `media_fingerprint_frame` 取 Y 并逆时针 90°
 
 `KY50_FINGER_ROTATION=software` 用于回退；`compare` 将前120帧与软件参考逐像素比较，只打印统计、不保存图像。比较模式的粗差保护不是认证阈值，也不应长期用于帧率测量。默认模式仅运行硬件路径，硬件失败时本次媒体生命周期使用软件，重新初始化后可再尝试。
 
-RGB/IR预览且RTSP关闭时，`media_camera_try_get_dvp` 以timeout=0取已就绪帧，避免DVP约20fps限制RGB刷新率。没有新帧时仅复用最多100ms的已拥有GRAY8副本；不持有VI帧，不更新sample_id或指纹观察时间，不增加注册、匹配确认、离场计数。超过期限、图像准备失败或媒体epoch改变时按未知状态处理，不能当成正常“无指纹”。DVP调试预览和RTSP保留原取帧策略。
+RGB/IR 预览时，`media_camera_try_get_dvp` 以timeout=0取已就绪帧，避免DVP约20fps限制RGB刷新率。没有新帧时仅复用最多100ms的已拥有GRAY8副本；不持有VI帧，不更新sample_id或指纹观察时间，不增加注册、匹配确认、离场计数。超过期限、图像准备失败或媒体epoch改变时按未知状态处理，不能当成正常“无指纹”。DVP 作为预览源时按预览超时取帧。
 
 SDK `fingerprintImage.h::grayStdDev` 使用精确64位整数和/平方和，ARM启用NEON并行，最后才转double求标准差；不改presence_roi、min_contrast、模型AREA/PPI预处理或特征数据。125张样本分数与判定完全一致；主机与ARM还覆盖非16对齐、stride填边和平方和32位溢出的情况。
 
@@ -474,3 +503,42 @@ SDK的108只是小纹理候选，并非物理接触的独立证据。空采集�
 #### 14.2.4 存在检测耗时
 
 ARM同输入AB/BA对照（173张、每版16次）显示：真实指纹CPU时间约5.5～5.7ms→5.9～6.1ms，增加0.42～0.46ms；杂乱背景空图4.46→4.15ms；快筛空图约0.138ms不变。正常三路应用日志调用抽样均值14～16ms，包含调度，不能与CPU时间混用。探针无NPU、低优先级、未重启应用；完整口径和原始证据见[存在检测耗时](evidence/fingerprint/PRESENCE_TIMING_20261116.md)。
+
+<a id="ky50-k13-audio"></a>
+
+## 15. K13 识别语音维护（2026-12-17）
+
+### 15.1 修改播报内容或触发条件
+
+| 位置 | 维护约定 |
+|---|---|
+| [access.c](access.c) 的 `recognized()`、[access.h](access.h) 的 `AccessSnapshot` | 从匹配通过的 `AppUser` 复制 `success_name`，和成功序号、模态、时间一起发布。不要从 UI 提示解析姓名，考勤写入失败时提示会改变。不同模态的 SDK ID 可重号 |
+| [main.c](main.c) 的 `success_sequence` 判断 | 每个新序号先请求继电器脉冲，K13 再调用 `speaker_recognized()`。保留原有离场、确认次数和冷却逻辑。不要在逐帧检测、画框或唤醒回调中触发播报 |
+| [factory.c](factory.c) 的 `play_next_greeting()` 和 `factory_poll()` | UI 线程持有队列和播放器 PID，合成在后台执行。除当前播放外最多等 4 条，满时移除最早待播条目。进出 SPK 或 TTS 页调用 `factory_speaker_cancel()`，取消当前播放并清空队列 |
+| [tts_task.cpp](tts_task.cpp) 与 [prepareGreeting()](../tts_cv184x/text_frontend.hpp) | 在发送首块 PCM 前确定姓名和兜底文案。保留空姓名请求。姓名包含无法转换的字符时使用通用播报。改文案后同步 [文本测试](tools/tts_text_test.cpp) 和 [板端合成对照](tools/tts_check.cpp) |
+
+“识别成功”只说明身份匹配通过。考勤写入和继电器执行分别看各自的结果。不要让合成耗时、队列溢出或播放器异常改变认证结果，也不要把注册姓名写入命令行或调试日志。
+
+### 15.2 查找无声、停顿或重复播报
+
+先确认使用第 10 节的 K13 配置。`ky50_ui`、`tts/ky50_zh`、`spk/ky50_play` 和 `spk/ky50_ao.ko` 2.0 需要成套部署。固件由 `S21user` 加载媒体模块，`S22ky50_ui` 运行 `/system/ky50-ui/run.sh`。NFS 调试版把模型复制到内存，固件版的 `tts` 和 `pva` 目录链接到本机只读文件系统。两版的进程路径相同，仅凭 `/tmp/ky50-ui/ky50_ui` 无法区分。
+
+在板端核对进程、播放器、驱动和日志。固件启动日志只保留开头 64 KiB。按第 10 节启动的 NFS 版请把日志路径改为 `/tmp/ky50-new-release.log`。
+
+```sh
+pid=$(cat /run/ky50-ui.pid)
+readlink "/proc/$pid/exe"
+sha256sum "/proc/$pid/exe" /tmp/ky50-ui/spk/ky50_play
+ls -ld /tmp/ky50-ui/tts /tmp/ky50-ui/pva
+cat /sys/module/ky50_ao/version
+log=/tmp/ky50-ui-boot.log
+grep -E '^(STARTUP|ACCESS_(RELAY|PRESENT|TTS)|FACTORY_(SPK|TTS)|TTS )' "$log" | tail -60
+dmesg | grep ky50_ao | tail -12
+```
+
+1. **所有语音都无声**　先播工厂 SPK 的固定 WAV，检查 K13 接线、双 DAC 复用、驱动和功放。SPK 正常再试工厂 TTS 的“你好 Hello 0012”，逐项排查模型、读音表和英文合成。
+2. **识别有绿框但不播报**　用同一个 `sequence` 核对 `ACCESS_RELAY`、`ACCESS_PRESENT` 和 `ACCESS_TTS`。播放器一次启动和一次退出各占一行，按 `pid` 配对。排队时启动日志会晚于画面。检查 `start_error`、`queue full`、`cancel` 和 `failed`。
+3. **播放完成却有停顿**　`producer_ms ... rc=1` 表示合成线程成功，`result=done status=0` 表示播放器正常退出。仍要核对 `gap_ms`。若大于零，先检查播放器是否在首块后过早恢复优先级，再核对并发负载。[调整前](evidence/tts/greeting-board.log) 和 [调整后](evidence/tts/greeting-board-final.log) 均已保存。
+4. **姓名错误或连续播报**　检查凭证所属用户、快照复制、离场和序号。运行 [主机回归](evidence/tts/greeting-host.log) 对应的 `biometric-test`、`fingerprint-test`、`async-test` 和 `tts-test`，重点复测“有姓名 → 空姓名”、同一人持续停留和多人连续到达。
+
+流式接口、视觉与语音的 NPU 提交顺序及首声测量见 [TTS 开发记录](../../../../Doc/CV184X_TTS开发记录与应用集成指南.md#ky50-tts-stream)。单独运行板端 `tts_check` 前正常停止主应用，避免两个独立进程同时占用 NPU 和 ION。

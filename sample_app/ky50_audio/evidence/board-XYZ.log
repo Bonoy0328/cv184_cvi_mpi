@@ -1,0 +1,11 @@
+SHA256SUMS: OK
+XYZ.wav: OK
+0c85a79e3da34708470fb8f4586b0481c8e179ab6382a34b37bca9f84b460796  XYZ.wav
+KY50 play 1/1 volume=32
+WAV 48000 Hz mono S16LE -> 48000 Hz stereo frames=683400 duration=14.2375 s filter=linear gain=100% peak=10200
+PLAY bytes=2733600 elapsed=15.753 s (includes lead/tail silence) rc=0
+[ 2859.588087] ky50_ao: I2S3 47999 Hz DAC=0x3c3c0007 gain=32 SPK_EN=0 mux=0/0
+[ 2875.132329] ky50_ao: rc=0 ms=15740 periods=787/787 ack=94449 irq=0x1000 DAC=0xf1f80007 shutdown=1
+0x00000003
+0x00000003
+0x00010400

@@ -29,7 +29,7 @@ static ISP_SNS_OBJ_S *sns = &stSnsGc2083_Obj;
 static ISP_SENSOR_EXP_FUNC_S expfn;
 /* Fixed identity in MIPI mode: pipe0 IR, pipe1 RGB, independent of preview selection. */
 static int cameras=2, physical[2]={0,1}, preview_pipe, system_up, vb_up, thread_up;
-static int dvp_selected, parallel_capture;
+static int dvp_selected, parallel_capture, dvp_error;
 static _Atomic uint64_t ir_capture_sequence;
 static pthread_t isp_thread[2];
 static struct {
@@ -232,18 +232,38 @@ static void pipeline_stop(void)
 
 int media_camera_start_mode(enum camera_source source,int all)
 {
-    parallel_capture=all;dvp_selected=source==CAMERA_DVP;
-    if(dvp_selected&&!all) return gc0328_start();
-    preview_pipe=source==CAMERA_DVP?2:source==CAMERA_RGB?1:0;
+    parallel_capture=0;dvp_error=-1;
+    dvp_selected=source==CAMERA_DVP&&!all;
+    if(dvp_selected)return gc0328_start(); /* standalone DVP diagnostic */
+    preview_pipe=source==CAMERA_IR?0:1;
     int rc=pipeline_start();
-    if(!rc&&all)rc=gc0328_start_parallel();
-    return rc;
+    if(rc||!all)return rc;
+    /* Only pipe2 is optional. An I2C response alone does not prove that
+     * PCLK/sync/data are present. Never disable the shared GC2083 clock. */
+    dvp_error=gc0328_start_parallel();
+    if(!dvp_error) {
+        VIDEO_FRAME_INFO_S probe={0};
+        if(CVI_VI_GetChnFrame(2,0,&probe,500)) {
+            fprintf(stderr,"DVP first-frame timeout\n");
+            dvp_error=-1;
+        } else if(CVI_VI_ReleaseChnFrame(2,0,&probe))dvp_error=-1;
+    }
+    if(dvp_error) {
+        gc0328_stop();
+        fprintf(stderr,"DVP offline rc=%d; keeping RGB and IR\n",dvp_error);
+    } else {
+        parallel_capture=1;
+        if(source==CAMERA_DVP){dvp_selected=1;preview_pipe=2;}
+        puts("DVP online pipe=2 first frame verified");
+    }
+    return 0;
 }
+int media_camera_dvp_status(void) { return parallel_capture?0:dvp_error; }
 int media_camera_start(enum camera_source source) { return media_camera_start_mode(source,0); }
 int media_camera_get(VIDEO_FRAME_INFO_S *frame) { return CVI_VI_GetChnFrame(dvp_selected&&!parallel_capture?0:preview_pipe,0,frame,100); }
 int media_camera_select_preview(enum camera_source source)
 {
-    if(!parallel_capture&&(dvp_selected||source==CAMERA_DVP)) return -1;
+    if(!parallel_capture&&(dvp_selected||source==CAMERA_DVP)) return dvp_error;
     dvp_selected=source==CAMERA_DVP;
     preview_pipe=source==CAMERA_DVP?2:source==CAMERA_RGB?1:0;return 0;
 }
@@ -273,7 +293,7 @@ void media_camera_stop(void)
 {
     if(parallel_capture) { gc0328_stop();pipeline_stop(); }
     else if(dvp_selected) gc0328_stop();else pipeline_stop();
-    parallel_capture=0;
+    parallel_capture=dvp_selected=0;dvp_error=-1;
 }
 void media_system_stop(void)
 {

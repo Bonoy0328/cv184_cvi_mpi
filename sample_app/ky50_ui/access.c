@@ -35,6 +35,7 @@ static UserStore store;
 static const PalmBackend *palm;
 static const FaceBackend *face;
 static const FingerBackend *finger;
+static int finger_offline; /* independent of the SDK and its template store */
 static int observed_finger,finger_missing,finger_held,finger_latched,finger_candidates;
 static uint16_t finger_candidate;
 static uint64_t finger_observed_ms,finger_observed_id,finger_submitted_id,finger_unmatched;
@@ -48,7 +49,7 @@ static int finger_enrolling(void){return work.registering&&work.enrollment_modal
  * (2 / status 108) cannot authenticate; it must not starve palm/face or cancel
  * their work. It still counts as contact for enrollment and the success latch.
  * Qualified fingerprints keep priority; unknown capture state stays blocked. */
-static int finger_blocks(void){return finger&&observed_finger!=0&&observed_finger!=2;}
+static int finger_blocks(void){return finger&&!finger_offline&&observed_finger!=0&&observed_finger!=2;}
 static void finger_complete(BioJob *job,uint64_t ms);
 static int user_uuid(const AppUser *u,unsigned kind){return kind==CREDENTIAL_FINGER?u->finger_uuid:kind==CREDENTIAL_FACE?u->face_uuid:u->palm_uuid;}
 static int user_state(const AppUser *u,unsigned kind){return kind==CREDENTIAL_FINGER?u->finger_state:kind==CREDENTIAL_FACE?u->face_state:u->palm_state;}
@@ -73,7 +74,10 @@ static unsigned feature_total,auth_total,held_total;
 static void publish(void)
 {
     work.verified_modalities=(success_hold?CREDENTIAL_PALM:0)|(face_held?CREDENTIAL_FACE:0)|(finger_held?CREDENTIAL_FINGER:0);
-    pthread_mutex_lock(&lock);work.revision=shared.revision+1;shared=work;pthread_mutex_unlock(&lock);
+    pthread_mutex_lock(&lock);work.revision=shared.revision+1;shared=work;
+    shared.finger_offline=finger_offline;
+    if(finger_offline)shared.finger_ready=0;
+    pthread_mutex_unlock(&lock);
 }
 static void finger_press_clear(void)
 {
@@ -118,8 +122,11 @@ static int finger_enroll_restore(void)
     if(rc){work.finger_ready=0;fprintf(stderr,"FINGER enrollment area restore failed\n");}
     return rc;
 }
-static void recognized(unsigned modality,uint64_t ms)
+static void recognized(unsigned modality,uint64_t ms,const AppUser *user)
 {
+    /* Copy the matched profile before publishing. Display text may instead
+     * report an attendance write failure, and SDK IDs overlap by modality. */
+    app_utf8_copy(work.success_name,sizeof(work.success_name),user->name);
     ++work.success_sequence;work.success_modality=modality;work.success_ms=ms;
     work.success_relay_seconds=work.app_parameters.relay_seconds;
     if(trace_stall)printf("ACCESS_PUBLISH sequence=%u modality=%u uptime_us=%llu\n",
@@ -274,7 +281,7 @@ int access_open_biometrics(const char *directory,const PalmBackend *backend,cons
 int access_open_modalities(const char *directory,const PalmBackend *backend,const FaceBackend *face_backend,const FingerBackend *finger_backend)
 {
     trace_stall=getenv("KY50_TRACE_STALL")!=NULL;
-    face=face_backend;finger=finger_backend;
+    face=face_backend;finger=finger_backend;finger_offline=0;
     observed_finger=finger?-1:0;finger_missing=finger_held=finger_latched=finger_candidates=0;
     finger_observed_ms=finger_observed_id=finger_submitted_id=finger_unmatched=0;
     ir_exposure_init(&exposure,NULL,-1);stored_ir_target=-1;
@@ -491,7 +498,7 @@ void access_poll(uint64_t ms)
         if(cancel("new registration"))goto finished;
         unsigned kind=c.modality?c.modality:CREDENTIAL_PALM;
         int is_face=kind==CREDENTIAL_FACE,is_finger=kind==CREDENTIAL_FINGER;
-        if((kind!=CREDENTIAL_PALM&&!is_face&&!is_finger)||(is_finger?(!work.finger_ready||!finger):is_face?(!work.face_ready||!face):(!work.palm_ready||!palm))) {
+        if((kind!=CREDENTIAL_PALM&&!is_face&&!is_finger)||(is_finger?(finger_offline||!work.finger_ready||!finger):is_face?(!work.face_ready||!face):(!work.palm_ready||!palm))) {
             work.busy=0;event(ACCESS_EVENT_ERROR,c.local_id,is_finger?"指纹算法不可用":is_face?"人脸算法不可用":"掌静脉算法不可用");return;
         }
         if(store_get(&store,c.local_id,&enrolling)||enrolling.deleting) {
@@ -548,6 +555,7 @@ static const char *quality(int s)
     case STATUS_TOO_CLOSE:return "手掌太近，请稍微远离";case STATUS_TOO_FAR:return "手掌太远，请靠近";
     case STATUS_TOO_BRIGHT:return "手掌过亮，请调整位置";case STATUS_TOO_DARK:return "手掌过暗，请改善红外照明";
     case STATUS_TOO_BLUR:return "请保持手掌清晰稳定";case STATUS_INVALID_ANGLE:return "请让手指朝上";
+    case STATUS_INVALID_3D_ANGLE:return "请将手掌正对摄像头";
     case STATUS_WEAR_GLOVE:return "请摘下手套";case STATUS_IN_REGISING_DYNAMIC:return "请稍微转动手掌";
     case STATUS_IMG_NOT_SAME:return "图像状态异常，请重试";
     default:return "请将手掌放入画面";
@@ -569,7 +577,7 @@ static void palm_auth_complete(int auth_result,const User_For_C_t *result,const 
             if(record_result)snprintf(work.recognition,sizeof(work.recognition),"识别成功，记录保存失败");
             else snprintf(work.recognition,sizeof(work.recognition),"识别成功  %s\n工号 %s",*u.name?u.name:"未设置姓名",u.employee_id);
             work.matched=1;work.score=result->targetDist;last_event=ms;latched=success_hold=1;
-            recognized(CREDENTIAL_PALM,ms);
+            recognized(CREDENTIAL_PALM,ms,&u);
             printf("ACCESS match local_id=%u palm_uuid=%u score=%.4f\n",u.local_id,result->uuid,result->targetDist);
             printf("PALM_SESSION success_hold features=%u auth=%u\n",feature_total,auth_total);
             int target=ir_exposure_success(&exposure,proof,ms);
@@ -722,7 +730,7 @@ static void face_auth_complete(int auth_result,const User_For_C_t *result_user,u
                 snprintf(work.recognition,sizeof(work.recognition),"识别成功，记录保存失败");
             else snprintf(work.recognition,sizeof(work.recognition),"人脸识别成功  %s\n工号 %s",*u.name?u.name:"未设置姓名",u.employee_id);
             work.matched=1;work.score=result_user->targetDist;last_event=ms;face_held=face_latched=1;
-            recognized(CREDENTIAL_FACE,ms);
+            recognized(CREDENTIAL_FACE,ms,&u);
             printf("ACCESS face match local_id=%u face_uuid=%u score=%.4f confirm_ms=%llu samples=%d\n",u.local_id,result_user->uuid,result_user->targetDist,(unsigned long long)(ms-face_candidate_started),face_candidates);
         }
     } else {
@@ -906,9 +914,21 @@ void access_biometrics_frame(uint8_t *ir,uint8_t *nv12,uint16_t w,uint16_t h,
     }
 }
 
+void access_set_finger_online(int online)
+{
+    if(!finger||finger_offline==!online)return;
+    finger_offline=!online;
+    if(async_enabled)bio_worker_cancel(CREDENTIAL_FINGER);
+    observed_finger=-1;finger_observed_ms=0;finger_candidates=finger_missing=0;
+    /* A module outage is not a verified lift. Keep the match latch until
+     * fresh empty frames have satisfied the normal departure filter. */
+    finger_unmatched=0;finger_held=0;
+    if(finger_offline&&finger_enrolling())cancel("fingerprint camera offline");
+    publish();
+}
 void access_observe_finger(int found,uint64_t id,uint64_t ms)
 {
-    if(!finger)return;
+    if(!finger||finger_offline)return;
     if(!id||found<0) {
         finger_enroll_observe(-1,ms);
         observed_finger=-1;finger_observed_ms=0;finger_missing=finger_candidates=0;
@@ -999,7 +1019,7 @@ static void finger_complete(BioJob *job,uint64_t ms)
             if(rc)snprintf(work.recognition,sizeof(work.recognition),"识别成功，记录保存失败");
             else snprintf(work.recognition,sizeof(work.recognition),"指纹识别成功  %s\n工号 %s",*u.name?u.name:"未设置姓名",u.employee_id);
             work.matched=1;work.score=job->user.targetDist;last_event=ms;finger_held=finger_latched=1;
-            recognized(CREDENTIAL_FINGER,ms);
+            recognized(CREDENTIAL_FINGER,ms,&u);
             printf("ACCESS fingerprint match local_id=%u finger_uuid=%u score=%.4f samples=%d\n",u.local_id,job->user.uuid,job->user.targetDist,finger_candidates);
         }
     } else {
@@ -1013,7 +1033,7 @@ static void finger_complete(BioJob *job,uint64_t ms)
 void access_fingerprint_frame(const uint8_t *gray,uint16_t w,uint16_t h,uint64_t id,int dvp_preview,uint64_t ms)
 {
     (void)dvp_preview; /* Registration uses an opaque UI, independent of preview source. */
-    if(!finger||!work.ready||!work.finger_ready||observed_finger!=1||!id||id!=finger_observed_id||id<=finger_submitted_id)return;
+    if(!finger||finger_offline||!work.ready||!work.finger_ready||observed_finger!=1||!id||id!=finger_observed_id||id<=finger_submitted_id)return;
     if(work.registering&&(!finger_enrolling()||work.finger_enroll_phase!=FINGER_COLLECT))return;
     pthread_mutex_lock(&lock);int enabled=auth_enabled;pthread_mutex_unlock(&lock);
     if(!work.registering&&(!enabled||finger_held||finger_latched))return;

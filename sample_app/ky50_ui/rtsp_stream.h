@@ -6,6 +6,6 @@
 int rtsp_stream_start(void);
 void rtsp_stream_stop(void);
 void rtsp_stream_send(enum camera_source source,const VIDEO_FRAME_INFO_S *frame);
-/* 1: all three encoders have emitted a frame; 0: starting; -1: stalled. */
+/* 1: both mandatory encoders have emitted a frame; 0: starting; -1: stalled. */
 int rtsp_stream_health(void);
 #endif

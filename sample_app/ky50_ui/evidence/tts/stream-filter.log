@@ -1,0 +1,6 @@
+WAV conversion, padding, rate and invalid-input checks passed
+Gain and sample peak check passed
+Speech mode frame, channel and peak checks passed
+Stream and complete-file PCM identical across FIR/limiter boundaries
+Clear mode timing, passband, stopband, peak and boundary checks passed
+All eight levels match the post-limiter PCM, invalid levels rejected

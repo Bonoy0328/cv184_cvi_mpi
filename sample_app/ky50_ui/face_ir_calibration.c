@@ -100,17 +100,26 @@ static int load_profile(const char *path,Profile *p)
     if(n<=0||n!=st.st_size||memchr(text,0,(size_t)n))return -1;
     char *tail=strstr(text,"checksum=");unsigned c=0;
     if(!tail||sscanf(tail,"checksum=%x %c",&c,&extra)!=1||c!=checksum(text,(size_t)(tail-text)))return -1;
-    *tail=0;int frames=0;
-    int fields=sscanf(text,"version=1\ncoordinates=rgb1_ir0_ccw90_nv12\nwidth=%d\nheight=%d\nsamples=%d\naffine=%lf %lf %lf %lf %lf %lf\nrms_px=%lf\nface_width=%lf %lf %c",
-        &p->width,&p->height,&frames,&p->a[0],&p->a[1],&p->a[2],&p->a[3],&p->a[4],&p->a[5],&p->rms,&p->min_width,&p->max_width,&extra);
-    if(fields!=12||frames!=FACE_IR_CALIBRATION_FRAMES||!profile_valid(p))return -1;
+    *tail=0;int frames=0;char axes[32]={0};
+    int fields=sscanf(text,"version=1\ncoordinates=%31s\nwidth=%d\nheight=%d\nsamples=%d\naffine=%lf %lf %lf %lf %lf %lf\nrms_px=%lf\nface_width=%lf %lf %c",
+        axes,&p->width,&p->height,&frames,&p->a[0],&p->a[1],&p->a[2],&p->a[3],&p->a[4],&p->a[5],&p->rms,&p->min_width,&p->max_width,&extra);
+    if(fields!=13||frames!=FACE_IR_CALIBRATION_FRAMES||!profile_valid(p))return -1;
+    if(!strcmp(axes,"rgb1_ir0_ccw90_nv12")) {
+        /* Old profile maps RGB to IR in the opposite portrait orientation.
+         * In normalized pixel coordinates R(x)=b-x. R A R preserves the
+         * linear part and changes translation to b - M*b - t. */
+        double x=(p->width-1.0)/p->width,y=(p->height-1.0)/p->height;
+        p->a[2]=x-p->a[0]*x-p->a[1]*y-p->a[2];
+        p->a[5]=y-p->a[3]*x-p->a[4]*y-p->a[5];
+        if(!profile_valid(p))return -1;
+    } else if(strcmp(axes,"rgb1_ir0_cw90_nv12"))return -1;
     p->valid=1;return 0;
 }
 static int save_profile(const Profile *p)
 {
     int d=open(data_directory,O_RDONLY|O_DIRECTORY|O_CLOEXEC);if(d<0)return -1;
     char text[1024];int n=snprintf(text,sizeof(text),
-        "version=1\ncoordinates=rgb1_ir0_ccw90_nv12\nwidth=%d\nheight=%d\nsamples=%d\naffine=%.12g %.12g %.12g %.12g %.12g %.12g\nrms_px=%.9g\nface_width=%.9g %.9g\n",
+        "version=1\ncoordinates=rgb1_ir0_cw90_nv12\nwidth=%d\nheight=%d\nsamples=%d\naffine=%.12g %.12g %.12g %.12g %.12g %.12g\nrms_px=%.9g\nface_width=%.9g %.9g\n",
         p->width,p->height,FACE_IR_CALIBRATION_FRAMES,p->a[0],p->a[1],p->a[2],p->a[3],p->a[4],p->a[5],p->rms,p->min_width,p->max_width);
     n+=snprintf(text+n,sizeof(text)-(size_t)n,"checksum=%08x\n",checksum(text,(size_t)n));
     int fd=openat(d,PROFILE_NAME ".tmp",O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC|O_NOFOLLOW,0600),rc=-1;

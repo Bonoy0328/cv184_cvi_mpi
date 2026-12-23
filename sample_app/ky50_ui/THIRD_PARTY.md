@@ -1,5 +1,11 @@
 # Dependencies and provenance
 
+## K13 offline speech
+
+- Flite 2.2 from [Debian upstream source](https://deb.debian.org/debian/pool/main/f/flite/flite_2.2.orig.tar.gz), SHA-256 `ab1555fe5adc3f99f1d4a1a0eb1596d329fd6d74f1464a0097c81f53c0cf9e5c`. The local archive `../tts_cv184x/vendor/flite-2.2-kal16.tar.xz` contains the original core, headers, build files, US English, CMU lexicon and kal16 voice only. The build uses no Flite audio backend. See `Flite-2.2-COPYING.txt`.
+- The Mandarin table is built with [pypinyin 0.53.0](https://pypi.org/project/pypinyin/0.53.0/), wheel SHA-256 `a906768919da3c31771f2c5e0e5a759214dc38d0087e15e6ff67649e03df8097`. Its readings use [pinyin-data](https://github.com/mozillazg/pinyin-data) and [phrase-pinyin-data](https://github.com/mozillazg/phrase-pinyin-data). See `pypinyin-0.53.0-LICENSE.txt` and `../tts_cv184x/make_mandarin.py`.
+- The existing SpeedySpeech CSMSC and MB-MelGAN CSMSC assets come from the workspace's CV184X stage-one conversion. See `../tts_cv184x/models.sha256` and the conversion report for exact inputs. The model files remain separate from the executable.
+
 - **LVGL 9.6.0**, MIT: https://github.com/lvgl/lvgl/releases/tag/v9.6.0
   - Source archive: https://codeload.github.com/lvgl/lvgl/tar.gz/refs/tags/v9.6.0
   - SHA-256: `b20ee3acc1bba13c62d854f9ebd62e4c51e0b443b1e0225892e86442defa84df`
@@ -39,3 +45,8 @@
 - **ibus-table pinyin dictionary**, LGPL-2.1-or-later: local `/usr/share/ibus-table/data/pinyin_table.txt.bz2`, preserved in `assets/ime/` with the installed package `COPYRIGHT`. `tools/make_pinyin.py` creates an external, replaceable `pinyin.tsv`, filtered to GB2312 and ordered for names. No ibus program code is linked; the small application lookup implementation is separate. Original compressed data, regeneration script, attribution and full `licenses/ibus-pinyin-LGPL-2.1.txt` are distributed with the package.
 
 - **SDK IPC RTSP / ringbuffer / OSAL**: static ARM musl archives and RTSP header from `SDK/ipcamera/components/comps_install/arm-none-linux-musleabihf/`. Used with the matching CV184X VENC library; SDK-provided binaries, not copied into `vendor/`. Dependency SHA-256 values are in `evidence/rtsp/DEPENDENCIES.sha256`. Retain the SDK distribution terms when redistributing the application.
+
+## K15 Wi-Fi
+
+- The station runtime uses the CV184X SDK prebuilt wpa_supplicant 2.10 and dynamic libnl-3 / libnl-genl-3 libraries in `ramdisk/rootfs/public/wifi/musl_arm/usr`. The matching supplicant BSD notice is included in the runtime licenses. The agent uses the board's libcrypto.so.1.1 for WPA-PSK derivation.
+- The K15 driver is built from the vendor RTL8189FS archive in the workspace's Doc/wifi directory. The archive hash and build flags are in [tools/wifi_diag/Makefile](tools/wifi_diag/Makefile). The L14 build uses the SDK driver.

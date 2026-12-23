@@ -1,0 +1,39 @@
+--- ky50_ao.c
++++ ky50_ao.c
+@@ -4 +4 @@
+- * One blocking write = one complete S16_LE stereo prompt at 48000 Hz.
++ * One blocking write = one complete S16_LE stereo prompt at 16000 Hz.
+@@ -36 +36 @@
+-#define PERIOD     (960 * 4)  /* 20 ms, 32 bits per stereo frame */
++#define PERIOD     (320 * 4)  /* 20 ms, 32 bits per stereo frame */
+@@ -124,2 +124,2 @@
+-	/* 24.576 MHz / 2 / 8 / 32 = 48000 stereo frames/s. */
+-	writel(MCLK_DIV(2) | BCLK_DIV(8), i2s + I2S_CLK_CTRL1);
++	/* 16.384 MHz / 1 / 32 / 32 = 16000 stereo frames/s. */
++	writel(MCLK_DIV(1) | BCLK_DIV(32), i2s + I2S_CLK_CTRL1);
+@@ -127,2 +127,2 @@
+-	modify(dac + AUDIO_PHY_TXDAC_CTRL1, AUDIO_PHY_REG_TXDAC_CIC_OPT_MASK, 0);
+-	modify(dac + AUDIO_PHY_TXDAC_AFE0, AUDIO_PHY_REG_TXDAC_INIT_DLY_CNT_MASK, 0x19);
++	modify(dac + AUDIO_PHY_TXDAC_CTRL1, AUDIO_PHY_REG_TXDAC_CIC_OPT_MASK, TXDAC_CIC_DS_256);
++	modify(dac + AUDIO_PHY_TXDAC_AFE0, AUDIO_PHY_REG_TXDAC_INIT_DLY_CNT_MASK, 0x21);
+@@ -201 +201 @@
+-				clk_get_rate(aud) / 512, status, volume, gpiod_get_raw_value(shutdown_pin),
++				clk_get_rate(aud) / 1024, status, volume, gpiod_get_raw_value(shutdown_pin),
+@@ -243 +243 @@
+-	rc = clk_set_rate(aud, FREQ_24576_MHZ);
++	rc = clk_set_rate(aud, FREQ_16384_MHZ);
+@@ -249 +249 @@
+-	if (clk_get_rate(aud) < 24550000 || clk_get_rate(aud) > 24600000 ||
++	if (clk_get_rate(aud) < 16367000 || clk_get_rate(aud) > 16401000 ||
+@@ -290 +290 @@
+-	if (!count || count % 4 || count > 60 * 48000 * 4)
++	if (!count || count % 4 || count > 60 * 16000 * 4)
+--- ky50_play.c
++++ ky50_play.c
+@@ -197,0 +198,6 @@
++    /* Only the clear-filtered signal is band limited below 8 kHz. */
++    if (!clear) { free(samples); return 2; }
++    n = (n + 2) / 3;
++    for (unsigned i = 0; i < n; ++i)
++        samples[i] = samples[3 * i];
++    fprintf(stderr, "DIAGNOSTIC actual DAC 16000 Hz stereo frames=%u\n", n);

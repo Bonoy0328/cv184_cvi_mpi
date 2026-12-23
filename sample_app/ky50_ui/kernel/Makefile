@@ -2,5 +2,10 @@ obj-m += ky50_i2c1.o
 obj-m += ky50_touch.o
 obj-m += ky50_relay.o
 obj-m += ky50_lights.o
-obj-m += ky50_amp.o
+obj-m += ky50_cards.o
 ccflags-y += -I$(srctree)/sound/soc/cvitek
+obj-m += ky50_wifi.o
+KY50_WIFI_EN_K15 ?= 1
+CFLAGS_ky50_wifi.o += -DKY50_WIFI_EN_K15=$(KY50_WIFI_EN_K15)
+obj-m += ky50_io.o
+obj-m += ky50_uart.o

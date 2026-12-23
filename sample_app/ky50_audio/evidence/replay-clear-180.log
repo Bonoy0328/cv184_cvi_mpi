@@ -1,0 +1,45 @@
+custom.wav: OK
+ky50_ao.ko: OK
+ky50_play: OK
+rst_k13.sh: OK
+run.sh: OK
+ 07:26:00 up 45 min,  load average: 4.02, 4.06, 3.91
+46:4c:db:8d:bb:b5
+repeat 1
+KY50 play 1/1 volume=32
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=163800 duration=3.4125 s filter=clear gain=180% peak=10200
+GPIOA15 state, mux L/R, K13
+0x3D977C60
+0x00000000
+0x00000000
+0x00010400
+PLAY bytes=655200 elapsed=4.930 s (includes lead/tail silence) rc=0
+[ 2747.063530] ky50_ao: I2S3 47999 Hz DAC=0x1e1e0007 gain=32 SPK_EN=0 mux=0/0
+[ 2751.787047] ky50_ao: rc=0 ms=4920 periods=246/246 ack=29526 irq=0x1000 DAC=0xf0380007 shutdown=1
+repeat 2
+KY50 play 1/1 volume=32
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=163800 duration=3.4125 s filter=clear gain=180% peak=10200
+GPIOA15 state, mux L/R, K13
+0x3D977C60
+0x00000000
+0x00000000
+0x00010400
+PLAY bytes=655200 elapsed=4.937 s (includes lead/tail silence) rc=0
+[ 2754.538701] ky50_ao: I2S3 47999 Hz DAC=0xe0e0007 gain=32 SPK_EN=0 mux=0/0
+[ 2759.265664] ky50_ao: rc=0 ms=4924 periods=246/246 ack=29547 irq=0x1000 DAC=0xc13e0007 shutdown=1
+repeat 3
+KY50 play 1/1 volume=32
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=163800 duration=3.4125 s filter=clear gain=180% peak=10200
+GPIOA15 state, mux L/R, K13
+0x3D977C60
+0x00000000
+0x00000000
+0x00010400
+PLAY bytes=655200 elapsed=4.933 s (includes lead/tail silence) rc=0
+[ 2762.007860] ky50_ao: I2S3 47999 Hz DAC=0xf0f00007 gain=32 SPK_EN=0 mux=0/0
+[ 2766.730994] ky50_ao: rc=0 ms=4920 periods=246/246 ack=29524 irq=0x1000 DAC=0x1c3e0007 shutdown=1
+idle
+0x3D97FC61
+0x00000003
+0x00000003
+0x00010400

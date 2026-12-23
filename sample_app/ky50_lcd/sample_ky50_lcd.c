@@ -29,6 +29,19 @@
 #define PINMUX_BASE 0x03001000
 #define PINMUX_SIZE 4096
 
+#ifndef KY50_LCD_RST_K13
+#define KY50_LCD_RST_K13 0
+#endif
+#if KY50_LCD_RST_K13
+/* J10.12 rewired to K13. UART2_RX mux 3 is PWR_GPIO16. */
+#define LCD_RESET_MUX 0x0c8
+#define LCD_RESET_NAME "K13 PWR_GPIO16"
+static int tp_reset_fd = -1;
+#else
+#define LCD_RESET_MUX 0x1c8
+#define LCD_RESET_NAME "GPIOC25"
+#endif
+
 static volatile sig_atomic_t stopping;
 static volatile sig_atomic_t pattern_index;
 static volatile sig_atomic_t status_requested;
@@ -38,8 +51,13 @@ static void *pixels = MAP_FAILED;
 static size_t pixels_size;
 static volatile uint32_t *pinmux;
 /* CV184x cv184x_reg_fmux_gpio.h and KY50 schematic pages 2/4/5/8. */
-static const unsigned int mux_offsets[] = {0x01c, 0x1c8, 0x198};
-static uint32_t saved_mux[3];
+static const unsigned int mux_offsets[] = {0x01c, 0x03c,
+#if !KY50_LCD_RST_K13
+	0x1cc, /* On K13, both AOUT pads belong to the speaker even at idle. */
+#endif
+	LCD_RESET_MUX, 0x198};
+enum { MUX_COUNT = sizeof(mux_offsets) / sizeof(mux_offsets[0]) };
+static uint32_t saved_mux[MUX_COUNT];
 
 static int check(int result, const char *operation)
 {
@@ -77,8 +95,22 @@ static int gpio_set(int fd, unsigned char first, unsigned char second)
 	return ioctl(fd, GPIOHANDLE_SET_LINE_VALUES_IOCTL, &data);
 }
 
+static int set_resets(unsigned char high)
+{
+#if KY50_LCD_RST_K13
+	/* Line handles cannot span gpiochips. Release the panel before touch. */
+	int rc = gpio_set(reset_fd, high, 0);
+	if (tp_reset_fd >= 0 && gpio_set(tp_reset_fd, high, 0))
+		return -1;
+	return rc;
+#else
+	return gpio_set(reset_fd, high, high);
+#endif
+}
+
 /* Match controller labels, not Linux's dynamically assigned global numbers. */
-static int request_gpio(const char *label, unsigned int first, int second)
+static int request_gpio(const char *label, unsigned int first, int second,
+			unsigned char initial_first, unsigned char initial_second)
 {
 	for (int i = 0; i < 16; ++i) {
 		char path[64];
@@ -97,6 +129,8 @@ static int request_gpio(const char *label, unsigned int first, int second)
 		if (second >= 0)
 			request.lineoffsets[1] = (unsigned int)second;
 		request.flags = GPIOHANDLE_REQUEST_OUTPUT;
+		request.default_values[0] = initial_first;
+		request.default_values[1] = initial_second;
 		snprintf(request.consumer_label, sizeof(request.consumer_label), "ky50-lcd");
 		int rc = ioctl(fd, GPIO_GET_LINEHANDLE_IOCTL, &request);
 		close(fd);
@@ -113,15 +147,39 @@ static int request_gpio(const char *label, unsigned int first, int second)
 	return -1;
 }
 
-static int board_prepare(void)
+/* Restart interrupted sleeps so the panel sees the full reset pulse widths. */
+static int reset_delay(long ms)
 {
-	backlight_fd = request_gpio("3020000.gpio", 7, -1);
+	struct timespec delay = {.tv_nsec = ms * 1000000L};
+	while (nanosleep(&delay, &delay) < 0) {
+		if (errno != EINTR)
+			return -1;
+	}
+	return 0;
+}
+
+static int board_prepare(int keep_stream)
+{
+	backlight_fd = request_gpio("3020000.gpio", 7, -1, keep_stream, 0);
 	if (backlight_fd < 0)
 		return -1;
 	/* ST7102 TDDI: release TP reset too (J10 pin 6), LCM reset on pin 12. */
-	reset_fd = request_gpio("3022000.gpio", 25, 18);
+#if KY50_LCD_RST_K13
+	reset_fd = request_gpio("5021000.gpio", 16, -1, 1, 0);
 	if (reset_fd < 0)
 		return -1;
+	tp_reset_fd = request_gpio("3022000.gpio", 18, -1, keep_stream, 0);
+	if (tp_reset_fd < 0)
+		return -1;
+	puts("LCD_RST K13 PWR_GPIO16, TP_RST C18");
+#else
+	reset_fd = request_gpio("3022000.gpio", 25, 18, 1, keep_stream);
+	if (reset_fd < 0)
+		return -1;
+#endif
+	/* U-Boot already set the mux. Do not pulse either reset on live video. */
+	if (keep_stream)
+		return 0;
 	int fd = open("/dev/mem", O_RDWR | O_SYNC | O_CLOEXEC);
 	if (fd < 0) {
 		perror("open /dev/mem");
@@ -135,17 +193,19 @@ static int board_prepare(void)
 		return -1;
 	}
 	pinmux = map;
-	for (size_t i = 0; i < 3; ++i) {
+	for (size_t i = 0; i < MUX_COUNT; ++i) {
 		saved_mux[i] = pinmux[mux_offsets[i] / 4];
 		printf("pinmux %#x: %#x -> GPIO function 3\n",
 			PINMUX_BASE + mux_offsets[i], saved_mux[i]);
 		pinmux[mux_offsets[i] / 4] = (saved_mux[i] & ~7U) | 3U;
 		(void)pinmux[mux_offsets[i] / 4];
 	}
-	usleep(20000);
-	if (check(gpio_set(reset_fd, 1, 1), "release LCM/TP reset"))
+	/* LCD starts high. TP remains in reset until the final rising edge. */
+	if (reset_delay(20) || check(set_resets(0), "assert LCM reset") ||
+	    reset_delay(20) || check(set_resets(1), "release LCM/TP reset") ||
+	    reset_delay(120))
 		return -1;
-	usleep(150000);
+	puts("LCD_RST " LCD_RESET_NAME ": high 20 ms, low 20 ms, high 120 ms before DSI init");
 	return 0;
 }
 
@@ -315,9 +375,9 @@ static void cleanup(void)
 	if (dsi_raw_regs)
 		munmap((void *)dsi_raw_regs, 4096);
 	if (reset_fd >= 0)
-		gpio_set(reset_fd, 0, 0);
+		set_resets(0);
 	if (pinmux) {
-		for (size_t i = 0; i < 3; ++i) {
+		for (size_t i = 0; i < MUX_COUNT; ++i) {
 			unsigned int index = mux_offsets[i] / 4;
 			pinmux[index] = (pinmux[index] & ~7U) | (saved_mux[i] & 7U);
 		}
@@ -325,6 +385,10 @@ static void cleanup(void)
 	}
 	if (reset_fd >= 0)
 		close(reset_fd);
+#if KY50_LCD_RST_K13
+	if (tp_reset_fd >= 0)
+		close(tp_reset_fd);
+#endif
 	if (backlight_fd >= 0)
 		close(backlight_fd);
 }
@@ -403,10 +467,10 @@ int main(int argc, char **argv)
 	printf("KY50 %s: 480x854, RGB888, 2 lanes, pixel clock %u kHz\n",
 		vendor_test ? "supplier initialization test" : otp_test ? "OTP experiment" : "DCS probe",
 		cfg.pixel_clk);
-	printf("Timing %u,%u,%u,%u,%u,%u,%u; LCD reset C25, touch reset C18.\n",
+	printf("Timing %u,%u,%u,%u,%u,%u,%u; LCD reset " LCD_RESET_NAME ", touch reset C18.\n",
 		hsa, hbp, hfp, vsa, vbp, vfp, fps);
 	printf("HS prepare/zero/trail: %u/%u/%u\n", hs.prepare, hs.zero, hs.trail);
-	if (check(CVI_SYS_Init(), "CVI_SYS_Init") || board_prepare())
+	if (check(CVI_SYS_Init(), "CVI_SYS_Init") || board_prepare(0))
 		return 1;
 	dsi_fd = open(MIPI_TX_NAME, O_RDWR | O_NONBLOCK | O_CLOEXEC);
 	if (dsi_fd < 0) {

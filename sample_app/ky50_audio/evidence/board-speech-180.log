@@ -1,0 +1,71 @@
+BOARD Linux cvitek 5.10.4-tag--g79534ab146b7 #2 PREEMPT Tue Dec 15 00:59:42 CST 2026 armv7l GNU/Linux
+RUNTIME /tmp/ky50_audio_Wt9FekT3_04
+d8b520295c00410af9568c8b5a003b41fa2253870bd4a9f59d8b51a4df6006e8  ky50_play
+3f70bee14b80e701b9f4ab0c1049c3fe6b5ca62425e17aaa6aff08c81e2bdeb1  ky50_ao.ko
+cac9a9af934fa1f6c95aa1c5ae3b9dbeaa29fdc0232cbbb5f6099577a04819b7  run.sh
+92f37a12c56281a35bfd9beb301650ee10f90f4880ebdc1e49261c3f0693de70  rst_k13.sh
+f18a59ff0fd9e6ec89c554a88810bd7b41038fc6b0d0af07f5ca84be1e764ab6  custom.wav
+ky50_play: OK
+ky50_ao.ko: OK
+run.sh: OK
+rst_k13.sh: OK
+custom.wav: OK
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=163800 duration=3.4125 s filter=speech gain=180% peak=26674
+848b0bb9c4bed3856b7f61ee98b3768562d771236308559c6e9653de3eaa5805  -
+Uptime before 1513.31 1396.82
+K13 mux=0x00000003 data=0x00010400 direction=0x00010400 input=0x0003F7FC
+AOUTL=0x00000003 AOUTR=0x00000003 C_dir=0x02040000 GPIO_ANA=0x00000000
+ gpio-440 (                    |ky50-lineout-disable) in  lo
+ gpio-495 (                    |ky50-speaker-shutdow) out hi
+          clk_aud3                    0        0        0    28912376          0     0  50000
+       clk_uart4                      0        0        0   200000000          0     0  50000
+          clk_apb_i2s3                0        0        0   300000000          0     0  50000
+dma0 (4330000.dma): number of channels: 8
+ dma0chan0    | 4060000.cv-spinf:rx
+ dma0chan1    | 4060000.cv-spinf:tx
+serial@041C0000 disabled
+serial@04160000 disabled
+RST_LCD K13 PWR_GPIO16 high
+RST_LCD K13 low
+RST_LCD K13 high, reset released
+KY50 play 1/2 volume=32
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=163800 duration=3.4125 s filter=speech gain=180% peak=26674
+Active
+/tmp/ky50_audio_Wt9FekT3_04/ky50_play
+d8b520295c00410af9568c8b5a003b41fa2253870bd4a9f59d8b51a4df6006e8  /proc/829/exe
+K13 mux=0x00000003 data=0x00010400 direction=0x00010400 input=0x0003F7FC
+AOUTL=0x00000000 AOUTR=0x00000000 C_dir=0x00040000 GPIO_ANA=0x00000000
+ gpio-440 (                    |ky50-lineout-disable) in  lo
+ gpio-441 (                    |ky50-ao             ) in  lo
+ gpio-495 (                    |ky50-speaker-shutdow) out lo
+          clk_aud3                    1        1        0    24575520          0     0  50000
+       clk_uart4                      0        0        0   200000000          0     0  50000
+          clk_apb_i2s3                1        1        0   300000000          0     0  50000
+dma0 (4330000.dma): number of channels: 8
+ dma0chan0    | 4060000.cv-spinf:rx
+ dma0chan1    | 4060000.cv-spinf:tx
+ dma0chan2    | 4130000.i2s:tx
+DAC ctrl=0x00000003 gain=0x00FF00FF ANA3=0x30030007 I2S_EN=0x00000001 req=0x00002923 ack=0x00002930
+DAC ctrl=0x00000003 gain=0x00FF00FF ANA3=0x0FE30007 I2S_EN=0x00000001 req=0x00002BDA ack=0x00002BE7
+PLAY bytes=655200 elapsed=4.927 s (includes lead/tail silence) rc=0
+KY50 play 2/2 volume=32
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=163800 duration=3.4125 s filter=speech gain=180% peak=26674
+PLAY bytes=655200 elapsed=4.935 s (includes lead/tail silence) rc=0
+Result=0 uptime=1523.64 1406.69
+[ 1513.816501] ky50_ao: I2S3 47999 Hz DAC=0xc3c30007 gain=32 SPK_EN=0 mux=0/0
+[ 1518.538144] ky50_ao: rc=0 ms=4922 periods=246/246 ack=29535 irq=0x1000 DAC=0xf870007 shutdown=1
+[ 1518.826150] ky50_ao: I2S3 47999 Hz DAC=0xf0f0007 gain=32 SPK_EN=0 mux=0/0
+[ 1523.552832] ky50_ao: rc=0 ms=4923 periods=246/246 ack=29540 irq=0x1000 DAC=0x7c870007 shutdown=1
+After
+K13 mux=0x00000003 data=0x00010400 direction=0x00010400 input=0x0003F7FC
+AOUTL=0x00000003 AOUTR=0x00000003 C_dir=0x02040000 GPIO_ANA=0x00000000
+ gpio-440 (                    |ky50-lineout-disable) in  lo
+ gpio-495 (                    |ky50-speaker-shutdow) out hi
+          clk_aud3                    0        0        0    28912376          0     0  50000
+       clk_uart4                      0        0        0   200000000          0     0  50000
+          clk_apb_i2s3                0        0        0   300000000          0     0  50000
+dma0 (4330000.dma): number of channels: 8
+ dma0chan0    | 4060000.cv-spinf:rx
+ dma0chan1    | 4060000.cv-spinf:tx
+Module removed
+Temporary NFS unmounted

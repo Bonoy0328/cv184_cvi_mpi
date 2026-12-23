@@ -9,6 +9,7 @@
 #include "pva.h"
 #include "pvaFaceRec.h"
 #include "deviceAuth.h"
+#include "device_license.h"
 #include "json.hpp"
 #include <fstream>
 #include <cstdio>
@@ -99,8 +100,14 @@ extern "C" int handpose_start(const char *config)
             settings.at("handpose").at("horizontal_offset_tolerance").get<double>(),
             settings.at("handpose").at("vertical_offset_tolerance").get<double>());
         std::string key=settings.at("keyPath").get<std::string>();
-        if(!pvacheckAuth(const_cast<char*>(key.c_str()))) {
-            std::fprintf(stderr,"PALM device licence check failed: %s\n",key.c_str());return -1;
+        if(key==KY50_LICENSE_KEY) {
+            if(!handpose_license_valid()) {
+                std::fprintf(stderr,"PVA device licence missing or invalid\n");
+                return HANDPOSE_UNAUTHORIZED;
+            }
+        } else if(!pvacheckAuth(const_cast<char*>(key.c_str()))) {
+            // The stock utility must not write the production key for a custom config.
+            std::fprintf(stderr,"PVA custom licence check failed: %s\n",key.c_str());return -1;
         }
         ready=start_modules(config,settings);
         if(ready) {

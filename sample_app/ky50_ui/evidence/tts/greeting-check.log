@@ -1,0 +1,192 @@
+TTS first_pcm_ms=137.4 samples=13800
+MEM stage=enc rss_kb=4712 hwm_kb=4800 available_kb=73716 ion_used_bytes=11104256
+MEM stage=dec rss_kb=5036 hwm_kb=5528 available_kb=73352 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5288 hwm_kb=6240 available_kb=73016 ion_used_bytes=15118336
+TTS producer_ms=147.7 rc=-5
+PASS cancel during streaming
+TTS first_pcm_ms=137.2 samples=16200
+MEM stage=enc rss_kb=4700 hwm_kb=4788 available_kb=73744 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4972 hwm_kb=5464 available_kb=73352 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5260 hwm_kb=6212 available_kb=73016 ion_used_bytes=15118336
+TTS segments=1 samples=16200
+TTS synthesis_ms=140.9 rc=1
+TTS first_pcm_ms=134.0 samples=16200
+MEM stage=enc rss_kb=4712 hwm_kb=4800 available_kb=73660 ion_used_bytes=11104256
+MEM stage=dec rss_kb=5036 hwm_kb=5528 available_kb=73268 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5288 hwm_kb=6240 available_kb=72932 ion_used_bytes=15118336
+TTS segments=1 samples=16200
+TTS producer_ms=137.9 rc=1
+PASS stream_bytes=32400
+PASS prompt=0 samples=16200 peak=16319
+TTS first_pcm_ms=135.7 samples=13800
+MEM stage=enc rss_kb=4700 hwm_kb=4788 available_kb=73688 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4972 hwm_kb=5464 available_kb=73296 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5260 hwm_kb=6212 available_kb=72988 ion_used_bytes=15118336
+TTS segments=1 samples=61800
+TTS synthesis_ms=323.8 rc=1
+TTS first_pcm_ms=136.7 samples=13800
+MEM stage=enc rss_kb=4712 hwm_kb=4800 available_kb=73436 ion_used_bytes=11104256
+MEM stage=dec rss_kb=5036 hwm_kb=5528 available_kb=73044 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5288 hwm_kb=6240 available_kb=72736 ion_used_bytes=15118336
+TTS segments=1 samples=61800
+TTS producer_ms=325.4 rc=1
+PASS stream_bytes=123600
+PASS prompt=1 samples=61800 peak=19711
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=73548 ion_used_bytes=11104256
+TTS synthesis_ms=51.1 rc=-5
+TTS first_pcm_ms=12.4 samples=22560
+TTS segments=1 samples=22560
+TTS synthesis_ms=12.9 rc=1
+TTS first_pcm_ms=11.4 samples=22560
+TTS segments=1 samples=22560
+TTS producer_ms=12.2 rc=1
+PASS stream_bytes=45120
+PASS prompt=2 samples=22560 peak=20305
+TTS first_pcm_ms=139.4 samples=13800
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=73548 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4968 hwm_kb=5460 available_kb=73184 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5200 hwm_kb=6152 available_kb=72848 ion_used_bytes=15118336
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=73492 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4968 hwm_kb=5460 available_kb=73072 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5200 hwm_kb=6152 available_kb=72764 ion_used_bytes=15118336
+TTS segments=3 samples=56040
+TTS synthesis_ms=359.5 rc=1
+TTS first_pcm_ms=138.0 samples=13800
+MEM stage=enc rss_kb=4700 hwm_kb=4788 available_kb=73436 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4972 hwm_kb=5464 available_kb=73044 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5260 hwm_kb=6212 available_kb=72736 ion_used_bytes=15118336
+MEM stage=enc rss_kb=4744 hwm_kb=4832 available_kb=73436 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4996 hwm_kb=5488 available_kb=73044 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5248 hwm_kb=6200 available_kb=72736 ion_used_bytes=15118336
+TTS segments=3 samples=56040
+TTS producer_ms=357.6 rc=1
+PASS stream_bytes=112080
+PASS prompt=3 samples=56040 peak=24927
+TTS first_pcm_ms=138.3 samples=13800
+MEM stage=enc rss_kb=4732 hwm_kb=4820 available_kb=73548 ion_used_bytes=11104256
+MEM stage=dec rss_kb=5004 hwm_kb=5496 available_kb=73156 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5244 hwm_kb=6196 available_kb=72848 ion_used_bytes=15118336
+TTS segments=1 samples=42900
+TTS synthesis_ms=252.6 rc=1
+TTS first_pcm_ms=135.5 samples=13800
+MEM stage=enc rss_kb=4648 hwm_kb=4700 available_kb=73464 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4928 hwm_kb=5420 available_kb=73072 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5144 hwm_kb=6096 available_kb=72764 ion_used_bytes=15118336
+TTS segments=1 samples=42900
+TTS producer_ms=250.1 rc=1
+PASS stream_bytes=85800
+PASS prompt=4 samples=42900 peak=24959
+TTS first_pcm_ms=13.2 samples=24960
+TTS segments=1 samples=24960
+TTS synthesis_ms=13.7 rc=1
+TTS first_pcm_ms=13.1 samples=24960
+TTS segments=1 samples=24960
+TTS producer_ms=14.0 rc=1
+PASS stream_bytes=49920
+PASS prompt=5 samples=24960 peak=24949
+TTS first_pcm_ms=136.2 samples=16200
+MEM stage=enc rss_kb=4712 hwm_kb=4800 available_kb=73548 ion_used_bytes=11104256
+MEM stage=dec rss_kb=5032 hwm_kb=5524 available_kb=73156 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5288 hwm_kb=6240 available_kb=72848 ion_used_bytes=15118336
+MEM stage=enc rss_kb=4700 hwm_kb=4788 available_kb=73464 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4972 hwm_kb=5464 available_kb=73100 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5260 hwm_kb=6212 available_kb=72764 ion_used_bytes=15118336
+TTS segments=3 samples=58800
+TTS synthesis_ms=322.1 rc=1
+TTS first_pcm_ms=136.6 samples=16200
+MEM stage=enc rss_kb=4716 hwm_kb=4804 available_kb=73436 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4996 hwm_kb=5488 available_kb=73044 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5232 hwm_kb=6184 available_kb=72736 ion_used_bytes=15118336
+MEM stage=enc rss_kb=4648 hwm_kb=4700 available_kb=73436 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4928 hwm_kb=5420 available_kb=73044 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5144 hwm_kb=6096 available_kb=72736 ion_used_bytes=15118336
+TTS segments=3 samples=58800
+TTS producer_ms=320.9 rc=1
+PASS stream_bytes=117600
+PASS prompt=6 samples=58800 peak=24366
+TTS first_pcm_ms=136.0 samples=13800
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=73548 ion_used_bytes=11104256
+MEM stage=dec rss_kb=5032 hwm_kb=5524 available_kb=73184 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5280 hwm_kb=6232 available_kb=72848 ion_used_bytes=15118336
+TTS segments=1 samples=20700
+TTS synthesis_ms=176.7 rc=1
+TTS first_pcm_ms=135.9 samples=13800
+MEM stage=enc rss_kb=4732 hwm_kb=4820 available_kb=73492 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4976 hwm_kb=5468 available_kb=73128 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5220 hwm_kb=6172 available_kb=72792 ion_used_bytes=15118336
+TTS segments=1 samples=20700
+TTS producer_ms=176.5 rc=1
+PASS stream_bytes=41400
+PASS prompt=7 samples=20700 peak=8575
+TTS first_pcm_ms=13.6 samples=29280
+TTS segments=1 samples=29280
+TTS synthesis_ms=14.1 rc=1
+TTS first_pcm_ms=13.5 samples=29280
+TTS segments=1 samples=29280
+TTS producer_ms=14.6 rc=1
+PASS stream_bytes=58560
+PASS prompt=8 samples=29280 peak=27688
+TTS first_pcm_ms=139.4 samples=13800
+MEM stage=enc rss_kb=4708 hwm_kb=4796 available_kb=73548 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4976 hwm_kb=5468 available_kb=73156 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5220 hwm_kb=6172 available_kb=72848 ion_used_bytes=15118336
+TTS segments=1 samples=54300
+TTS synthesis_ms=290.4 rc=1
+TTS first_pcm_ms=136.8 samples=13800
+MEM stage=enc rss_kb=4648 hwm_kb=4700 available_kb=73436 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4928 hwm_kb=5420 available_kb=73044 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5144 hwm_kb=6096 available_kb=72736 ion_used_bytes=15118336
+TTS segments=1 samples=54300
+TTS producer_ms=288.8 rc=1
+PASS stream_bytes=108600
+PASS recognition greeting=0
+TTS first_pcm_ms=133.8 samples=13800
+MEM stage=enc rss_kb=4708 hwm_kb=4796 available_kb=73548 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4976 hwm_kb=5468 available_kb=73156 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5232 hwm_kb=6184 available_kb=72848 ion_used_bytes=15118336
+TTS segments=1 samples=41400
+TTS synthesis_ms=248.0 rc=1
+TTS first_pcm_ms=139.6 samples=13800
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=73464 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4968 hwm_kb=5460 available_kb=73072 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5200 hwm_kb=6152 available_kb=72764 ion_used_bytes=15118336
+TTS segments=1 samples=41400
+TTS producer_ms=254.4 rc=1
+PASS stream_bytes=82800
+PASS recognition greeting=1
+TTS first_pcm_ms=129.8 samples=13800
+MEM stage=enc rss_kb=4700 hwm_kb=4788 available_kb=73548 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4972 hwm_kb=5464 available_kb=73156 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5260 hwm_kb=6212 available_kb=72848 ion_used_bytes=15118336
+TTS segments=1 samples=41400
+TTS synthesis_ms=244.2 rc=1
+TTS first_pcm_ms=134.0 samples=13800
+MEM stage=enc rss_kb=4744 hwm_kb=4832 available_kb=73464 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4996 hwm_kb=5488 available_kb=73072 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5248 hwm_kb=6200 available_kb=72764 ion_used_bytes=15118336
+TTS segments=1 samples=41400
+TTS producer_ms=248.8 rc=1
+PASS stream_bytes=82800
+PASS recognition greeting=2
+TTS first_pcm_ms=131.9 samples=16200
+MEM stage=enc rss_kb=4700 hwm_kb=4788 available_kb=73548 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4972 hwm_kb=5464 available_kb=73156 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5260 hwm_kb=6212 available_kb=72848 ion_used_bytes=15118336
+MEM stage=enc rss_kb=4704 hwm_kb=4792 available_kb=73492 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4972 hwm_kb=5464 available_kb=73100 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5264 hwm_kb=6216 available_kb=72764 ion_used_bytes=15118336
+TTS segments=3 samples=74280
+TTS synthesis_ms=385.0 rc=1
+TTS first_pcm_ms=133.3 samples=16200
+MEM stage=enc rss_kb=4648 hwm_kb=4700 available_kb=73408 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4928 hwm_kb=5420 available_kb=73016 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5144 hwm_kb=6096 available_kb=72680 ion_used_bytes=15118336
+MEM stage=enc rss_kb=4728 hwm_kb=4816 available_kb=73408 ion_used_bytes=11104256
+MEM stage=dec rss_kb=4968 hwm_kb=5460 available_kb=73016 ion_used_bytes=13299712
+MEM stage=voc4 rss_kb=5248 hwm_kb=6200 available_kb=72680 ion_used_bytes=15118336
+TTS segments=3 samples=74280
+TTS producer_ms=387.5 rc=1
+PASS stream_bytes=148560
+PASS recognition greeting=3
+1a71959edbfb4f787d96bcdc7d1ec7904c0e8a3f333ecafa3d62718f530d9d31  short.wav
+9c674cdde5401457283da927195948661fb38e95b1665f03d3b9746ccf558bbb  long.wav

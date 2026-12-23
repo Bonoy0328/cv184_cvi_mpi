@@ -28,7 +28,7 @@ struct scaler {
     int group,created,enabled,started,attached,reported;
     unsigned scaled_width,scaled_height;
     VB_POOL scale_pool,rotation_pool;
-    int rotated_hw,gdc_attached;
+    int clockwise,rotated_hw,gdc_attached;
     unsigned char *rotated;
 };
 static struct scaler preview={.group=0,.scale_pool=VB_INVALID_POOLID,.rotation_pool=VB_INVALID_POOLID};
@@ -39,6 +39,8 @@ static struct scaler fingerprint_scaler={.group=7,.scale_pool=VB_INVALID_POOLID,
 static int fingerprint_hw_failed,fingerprint_compare_count;
 static pthread_mutex_t face_color_mutex=PTHREAD_MUTEX_INITIALIZER;
 static int hardware_rotation,hardware_color,compact_buffers;
+static int gdc_blocked;
+static enum camera_source scale_source;
 static void scaler_stop(struct scaler *s);
 #define CHECK(x) do { int rc=(x);if(rc){fprintf(stderr,"%s: %#x\n",#x,rc);return -1;} }while(0)
 static int preview_csc(int group)
@@ -57,6 +59,9 @@ static int scaler_start(struct scaler *s,unsigned input_w,unsigned input_h,
                         unsigned w,unsigned h,PIXEL_FORMAT_E format)
 {
     s->scaled_width=w;s->scaled_height=h;
+    /* RGB and IR share the portrait orientation, even in the background
+     * during DVP preview. Neither fingerprint path changes orientation. */
+    s->clockwise=format==PIXEL_FORMAT_NV21;
     /* This BSP checks group dimensions against each input frame exactly. */
     VPSS_GRP_ATTR_S group={.u32MaxW=input_w,.u32MaxH=input_h,.enPixelFormat=format,.stFrameRate={-1,-1}};
     VPSS_CHN_ATTR_S ch={.u32Width=w,.u32Height=h,.enVideoFormat=VIDEO_FORMAT_LINEAR,
@@ -93,7 +98,7 @@ static int scaler_start(struct scaler *s,unsigned input_w,unsigned input_h,
         if(s->rotation_pool==VB_INVALID_POOLID)return -1;
         MMF_CHN_S channel={.enModId=CVI_ID_VPSS,.s32DevId=s->group,.s32ChnId=0};
         CHECK(CVI_GDC_AttachVbPool(&channel,s->rotation_pool));s->gdc_attached=1;
-        CHECK(CVI_VPSS_SetChnRotation(s->group,0,ROTATION_270));s->rotated_hw=1;
+        CHECK(CVI_VPSS_SetChnRotation(s->group,0,s->clockwise?ROTATION_90:ROTATION_270));s->rotated_hw=1;
     } else CHECK(CVI_VPSS_SetChnRotation(s->group,0,ROTATION_0));
     if(s==&preview&&!s->rotated_hw) {
         s->rotated=malloc((size_t)w*h*3/2);
@@ -103,21 +108,27 @@ static int scaler_start(struct scaler *s,unsigned input_w,unsigned input_h,
     CHECK(CVI_VPSS_StartGrp(s->group));s->started=1;
     return 0;
 }
+static int start_preview(enum camera_source source)
+{
+    const char *csc=getenv("KY50_PREVIEW_CSC");
+    scale_source=source;
+    hardware_color=source!=CAMERA_DVP&&hardware_rotation&&(!csc||strcmp(csc,"software"));
+    return scaler_start(&preview,source==CAMERA_DVP?640:1920,source==CAMERA_DVP?480:1080,
+        864,source==CAMERA_DVP?648:486,source==CAMERA_DVP?PIXEL_FORMAT_YUYV:PIXEL_FORMAT_NV21);
+}
 static int start_scalers(enum camera_source source)
 {
-    if(scaler_start(&preview,source==CAMERA_DVP?640:1920,source==CAMERA_DVP?480:1080,
-        864,source==CAMERA_DVP?648:486,source==CAMERA_DVP?PIXEL_FORMAT_YUYV:PIXEL_FORMAT_NV21))return -1;
+    if(start_preview(source))return -1;
     if((source!=CAMERA_DVP||compact_buffers)&&scaler_start(&algorithm_half,1920,1080,960,540,PIXEL_FORMAT_NV21))return -1;
     return 0;
 }
 int media_scale_start_mode(enum camera_source source,int compact)
 {
     compact_buffers=compact;
-    const char *rotation=getenv("KY50_ROTATION"),*csc=getenv("KY50_PREVIEW_CSC");
+    const char *rotation=getenv("KY50_ROTATION");
     /* DVP retains its separately validated software path. RGB and IR share
      * group0, so it must remain NV21 even when preview switches without restart. */
-    hardware_rotation=!rotation||strcmp(rotation,"software");
-    hardware_color=source!=CAMERA_DVP&&hardware_rotation&&(!csc||strcmp(csc,"software"));
+    hardware_rotation=!gdc_blocked&&(!rotation||strcmp(rotation,"software"));
     if(start_scalers(source)) {
         media_scale_stop();
         if(!hardware_rotation)return -1;
@@ -125,10 +136,27 @@ int media_scale_start_mode(enum camera_source source,int compact)
         if(start_scalers(source))return -1;
         fprintf(stderr,"GDC initialization failed: using software rotation/CSC\n");
     }
-    printf("ROTATION_PIPELINE algorithm_rotation=%s preview_rotation=%s preview_csc=%s\n",algorithm_half.rotated_hw?"GDC CCW90":"software CCW90",preview.rotated_hw?"GDC CCW90":"software CCW90",hardware_color?"VPSS RGB888":"software");
+    printf("ROTATION_PIPELINE algorithm_rotation=%s preview_rotation=%s preview_csc=%s\n",
+        algorithm_half.rotated_hw?"GDC CW90":"software CW90",
+        preview.rotated_hw?"GDC CW90":preview.clockwise?"software CW90":"software CCW90",
+        hardware_color?"VPSS RGB888":"software");
     return 0;
 }
 int media_scale_start(enum camera_source source) { return media_scale_start_mode(source,0); }
+int media_scale_select_preview(enum camera_source source)
+{
+    /* With parallel capture the two algorithm inputs and fingerprint group
+     * have the same format and dimensions across preview transitions. */
+    scaler_stop(&color);scaler_stop(&preview);
+    stage_count[0]=0;memset(stage_time[0],0,sizeof(stage_time[0]));
+    if(start_preview(source)) {
+        media_scale_stop();
+        return media_scale_start_mode(source,compact_buffers);
+    }
+    printf("PREVIEW switch rotation=%s algorithm_group=%d fingerprint_group=%d\n",
+        preview.clockwise?"CW90":"CCW90",algorithm_half.started,fingerprint_scaler.started);
+    return 0;
+}
 static int display_color(const VIDEO_FRAME_INFO_S *input,uint8_t *rgb,unsigned x,unsigned y)
 {
     const VIDEO_FRAME_S *in=&input->stVFrame;
@@ -159,7 +187,7 @@ done:
     if(CVI_VPSS_ReleaseChnFrame(color.group,0,&frame))rc=-1;
     return rc;
 }
-static int scaler_frame(struct scaler *s,const VIDEO_FRAME_INFO_S *input,
+static int scaler_frame_once(struct scaler *s,const VIDEO_FRAME_INFO_S *input,
                          unsigned char *rgb,unsigned char *gray,HandViewport *view,int monochrome)
 {
     if(!s->started) return -1;
@@ -182,6 +210,12 @@ static int scaler_frame(struct scaler *s,const VIDEO_FRAME_INFO_S *input,
     }
     unsigned crop_x=rgb?((s->scaled_height-UI_WIDTH)/2)&~1U:0;
     unsigned crop_y=rgb?4:0;
+    /* Reverse the original asymmetric margins too (486x864 -> 480x854).
+     * Keep viewport offsets in the same coordinates as the displayed pixels. */
+    if(rgb&&s->clockwise) {
+        crop_x=s->scaled_height-UI_WIDTH-crop_x;
+        crop_y=s->scaled_width-UI_HEIGHT-crop_y;
+    }
     if(crop_x+w>s->scaled_height||crop_y+h>s->scaled_width) goto done;
     if(!s->reported++) printf("ROTATED group=%d source=%ux%u stride=%u/%u offsets=L%d R%d T%d B%d rotated=%ux%u copy=%u,%u %ux%u%s\n",
         s->group,v->u32Width,v->u32Height,v->u32Stride[0],v->u32Stride[1],left,right,top,bottom,
@@ -232,16 +266,16 @@ static int scaler_frame(struct scaler *s,const VIDEO_FRAME_INFO_S *input,
     }
     unsigned char *rotated=gray?gray:s->rotated;
     if(gray&&!monochrome) {
-        if(color_nv21_ccw90(gray,p[0]+(size_t)top*v->u32Stride[0]+left,
+        if(color_nv21_cw90(gray,p[0]+(size_t)top*v->u32Stride[0]+left,
             p[1]+(size_t)(top/2)*v->u32Stride[1]+left,s->scaled_width,s->scaled_height,
             v->u32Stride[0],v->u32Stride[1]))goto done;
-    } else if(hand_rotate_ccw90(rotated,p[0]+(size_t)top*v->u32Stride[0]+left,
-        s->scaled_width,s->scaled_height,v->u32Stride[0],1)) goto done;
+    } else if(rotate_plane_90(rotated,p[0]+(size_t)top*v->u32Stride[0]+left,
+        s->scaled_width,s->scaled_height,v->u32Stride[0],1,s->clockwise)) goto done;
     ts[3]=scale_us();
     if(rgb) {
         unsigned char *uv=rotated+(size_t)s->scaled_width*s->scaled_height;
-        if(!monochrome&&hand_rotate_ccw90(uv,p[1]+(size_t)(top/2)*v->u32Stride[1]+left,
-            s->scaled_width/2,s->scaled_height/2,v->u32Stride[1],2)) goto done;
+        if(!monochrome&&rotate_plane_90(uv,p[1]+(size_t)(top/2)*v->u32Stride[1]+left,
+            s->scaled_width/2,s->scaled_height/2,v->u32Stride[1],2,s->clockwise)) goto done;
         for(unsigned y=0;y<h;y++) {
             const unsigned char *l=rotated+(size_t)(y+crop_y)*s->scaled_height+crop_x;
             const unsigned char *vu=uv+(size_t)((y+crop_y)/2)*s->scaled_height+crop_x;
@@ -269,6 +303,20 @@ done:
         }
     }
     return rc;
+}
+static int scaler_frame(struct scaler *s,const VIDEO_FRAME_INFO_S *input,
+                        unsigned char *rgb,unsigned char *gray,HandViewport *view,int monochrome)
+{
+    int rc=scaler_frame_once(s,input,rgb,gray,view,monochrome);
+    if(!rc||!s->rotated_hw)return rc;
+    /* A blocked GDC can affect all groups, even after recreating one.
+     * Drop only owned scaler resources, then retry this same VI frame.
+     * Keep rotation in software for the remaining application lifetime. */
+    fprintf(stderr,"ROTATION GDC group=%d failed, retrying with software rotation\n",s->group);
+    gdc_blocked=1;
+    media_scale_stop();
+    if(media_scale_start_mode(scale_source,compact_buffers))return -1;
+    return scaler_frame_once(s,input,rgb,gray,view,monochrome);
 }
 int media_scale_frame(const VIDEO_FRAME_INFO_S *input,unsigned char *rgb,HandViewport *view,int monochrome)
 {
@@ -436,7 +484,7 @@ int media_fingerprint_frame(const VIDEO_FRAME_INFO_S *input,uint8_t *gray)
     if(!gray||v->enPixelFormat!=PIXEL_FORMAT_YUYV||v->u32Width!=640||v->u32Height!=480||
        v->s16OffsetTop||v->s16OffsetLeft||v->s16OffsetRight||v->s16OffsetBottom)return -1;
     const char *mode=getenv("KY50_FINGER_ROTATION");
-    if((mode&&!strcmp(mode,"software"))||fingerprint_hw_failed)return fingerprint_software_frame(input,gray);
+    if(!hardware_rotation||(mode&&!strcmp(mode,"software"))||fingerprint_hw_failed)return fingerprint_software_frame(input,gray);
     if(mode&&!strcmp(mode,"compare")&&fingerprint_compare_count<120) {
         uint8_t *reference=malloc(FINGER_BYTES);if(!reference)return fingerprint_software_frame(input,gray);
         uint64_t begin=scale_us();int sw=fingerprint_software_frame(input,reference);uint64_t sw_us=scale_us()-begin;

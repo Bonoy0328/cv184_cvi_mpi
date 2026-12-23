@@ -19,11 +19,12 @@ int main(int argc,char **argv)
     setvbuf(stdout,NULL,_IOLBF,0);signal(SIGINT,on_signal);signal(SIGTERM,on_signal);
     if(media_system_start())goto done;
     if(media_camera_start_mode(CAMERA_RGB,1))goto done;
+    int count=media_camera_dvp_status()==0?CAMERA_SOURCE_COUNT:CAMERA_DVP;
     if(rtsp_stream_start())goto done;
     time_t end=time(NULL)+seconds,log=0;
     unsigned frames[3]={0};
     while(!stop&&time(NULL)<end) {
-        for(int i=0;i<3;i++) {
+        for(int i=0;i<count;i++) {
             unsigned long long t0=us(),t1,t2;
             VIDEO_FRAME_INFO_S f={0};
             int got=i==CAMERA_RGB?media_camera_get_rgb(&f):i==CAMERA_IR?media_camera_get_ir(&f):media_camera_get_dvp(&f);
@@ -39,7 +40,7 @@ int main(int argc,char **argv)
         if(time(NULL)>=log){printf("TRIPLE rgb=%u ir=%u dvp=%u health=%d\n",frames[0],frames[1],frames[2],rtsp_stream_health());log=time(NULL)+5;}
         if(rtsp_stream_health()<0)goto done;
     }
-    rc=frames[0]&&frames[1]&&frames[2]?0:1;
+    rc=frames[0]&&frames[1]&&(count==CAMERA_DVP||frames[2])?0:1;
 done:
     rtsp_stream_stop();media_camera_stop();media_system_stop();close(lock);
     printf("RTSP_CHECK rc=%d\n",rc);return rc;

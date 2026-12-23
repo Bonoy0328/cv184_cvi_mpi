@@ -57,7 +57,7 @@ int main(void){
     assert(!sqlite3_exec(old,"PRAGMA user_version=3; UPDATE credentials SET state=2,template_uuid=7,model_id='old-full-image' WHERE kind='fingerprint'",NULL,NULL,NULL));sqlite3_close(old);fingers[7]=1;
     assert(!access_open_modalities(dir,&palm,&face,&fp));UserStore view;assert(!store_open(&view,path));
     AppUser u=get_user(&view,person);assert(!fingers[7]&&u.finger_uuid<0);assert(u.face_uuid==0&&u.palm_uuid==0&&u.registered==3&&scalar(view.db,"PRAGMA user_version")==4);
-    uint16_t finger_person=create_user("5001");command((AccessCommand){.type=ACCESS_ENROLL,.local_id=finger_person,.modality=CREDENTIAL_FINGER});assert(snap.registering&&fp_picks==1);
+    uint16_t finger_person=create_named_user("5001","李四");command((AccessCommand){.type=ACCESS_ENROLL,.local_id=finger_person,.modality=CREDENTIAL_FINGER});assert(snap.registering&&fp_picks==1);
     for(int i=0;i<5;i++){finger_frame(0);}assert(fp_features==0&&fp_progress==0);
     assert(fp_enrolling==1 && snap.total==50);
     // An early lift abandons only the current incomplete press.
@@ -101,6 +101,7 @@ int main(void){
     command((AccessCommand){.type=ACCESS_APP_PARAMETERS,.app_parameters={3,3,1,1,0,0}});access_enable_recognition(1);
     int hb=hand_feats,fb=face_feats;finger_frame(1);frame(1,1);frame(1,1);
     assert(snap.success_sequence==1&&snap.success_modality==CREDENTIAL_FINGER&&hand_feats==hb&&face_feats==fb);
+    assert(!strcmp(snap.success_name,"李四"));
     int before=fp_auth;for(int i=0;i<8;i++)finger_frame(1);assert(fp_auth==before);
     finger_frame(0);
     for(int i=0;i<8;i++){ms+=10;access_observe_finger(0,seq,ms);}
@@ -126,6 +127,21 @@ int main(void){
     finger_frame(2);frame(0,1);
     assert(snap.success_sequence==successes+2&&snap.success_modality==CREDENTIAL_FACE);
     finger_frame(1);assert(fp_auth==before); /* 108 never unlocks the same finger. */
+    /* A failed camera is different from an intermittent missing sample.
+     * Keep the stored fingerprint but let both mandatory modalities run. */
+    access_set_finger_online(0);access_detection_gap();
+    access_snapshot(&snap,0);assert(!snap.finger_ready&&snap.face_ready&&snap.palm_ready);
+    command((AccessCommand){.type=ACCESS_ENROLL,.local_id=person,.modality=CREDENTIAL_FINGER});
+    assert(!snap.registering&&fingers[0]);
+    successes=snap.success_sequence;
+    for(int i=0;i<4;i++){finger_frame(-1);frame(0,0);}
+    for(int i=0;i<3;i++){finger_frame(-1);frame(1,0);}
+    assert(snap.success_sequence==successes+1&&snap.success_modality==CREDENTIAL_PALM);
+    for(int i=0;i<4;i++){frame(0,0);}
+    frame(0,1);
+    assert(snap.success_sequence==successes+2&&snap.success_modality==CREDENTIAL_FACE);
+    access_set_finger_online(1);access_snapshot(&snap,0);assert(snap.finger_ready);
+    finger_frame(1);assert(fp_auth==before); /* Offline is not a lift. */
     // Cancel and timeout both restore 0.15 and remove pending SDK/UI samples.
     command((AccessCommand){.type=ACCESS_ENROLL,.local_id=person,.modality=CREDENTIAL_FINGER});
     assert(fp_enrolling && snap.registering);finger_frame(1);

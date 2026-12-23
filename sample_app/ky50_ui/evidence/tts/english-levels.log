@@ -1,0 +1,28 @@
+CV1842HP K13, ky50_play --stdout --clear --level 6
+RMS in integer PCM units. p90 = 90th percentile RMS of 20 ms windows.
+References long.wav and short.wav are Mandarin.
+English test text by index: Hello / Hello world / Welcome to the English audio test / HELLO / test / english / OK / A
+
+Original
+long.wav    raw peak/rms= 19711 2050    PCM peak/rms/p90/ms>250=  7649   964  1602  1860
+short.wav    raw peak/rms= 16319 2441    PCM peak/rms/p90/ms>250=  7650  1204  2195   520
+en0.wav    raw peak/rms= 6979 1106    PCM peak/rms/p90/ms>250=  3475   505   893   320
+en1.wav    raw peak/rms= 7000 1178    PCM peak/rms/p90/ms>250=  3978   546   940   560
+en2.wav    raw peak/rms= 10627 1128    PCM peak/rms/p90/ms>250=  6114   535   931  1120
+en3.wav    raw peak/rms= 6979 1106    PCM peak/rms/p90/ms>250=  3475   505   893   320
+en4.wav    raw peak/rms= 6516 904    PCM peak/rms/p90/ms>250=  3898   438   962   240
+en5.wav    raw peak/rms= 7730 708    PCM peak/rms/p90/ms>250=  4499   317   533   240
+en6.wav    raw peak/rms= 6997 932    PCM peak/rms/p90/ms>250=  3681   439   848   380
+en7.wav    raw peak/rms= 6766 678    PCM peak/rms/p90/ms>250=  4359   329   717   120
+
+Adjusted
+long.wav    raw peak/rms= 19711 2050    PCM peak/rms/p90/ms>250=  7649   964  1602  1860
+short.wav    raw peak/rms= 16319 2441    PCM peak/rms/p90/ms>250=  7650  1204  2195   520
+en0.wav    raw peak/rms= 20471 3428    PCM peak/rms/p90/ms>250=  7650  1411  2157   440
+en1.wav    raw peak/rms= 20305 3577    PCM peak/rms/p90/ms>250=  7650  1492  2246   740
+en2.wav    raw peak/rms= 27985 3095    PCM peak/rms/p90/ms>250=  7650  1187  1985  1840
+en3.wav    raw peak/rms= 20471 3428    PCM peak/rms/p90/ms>250=  7650  1411  2157   440
+en4.wav    raw peak/rms= 24366 3137    PCM peak/rms/p90/ms>250=  7650  1368  2392   480
+en5.wav    raw peak/rms= 27156 2870    PCM peak/rms/p90/ms>250=  7650  1221  2232   440
+en6.wav    raw peak/rms= 24309 3271    PCM peak/rms/p90/ms>250=  7650  1262  1986   540
+en7.wav    raw peak/rms= 25656 2847    PCM peak/rms/p90/ms>250=  7650  1028  1601   160

@@ -2,12 +2,28 @@
 #include "ui.h"
 #include "lvgl.h"
 #include "user_ui.h"
+#include "ui_theme.h"
+#include "eth_ui.h"
+#include "wlan.h"
+#include "wlan_ui.h"
+#include "factory_wifi.h"
+#include "ports_ui.h"
+#include "hand_overlay.h"
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
 
-extern const lv_font_t ky50_font_20, ky50_font_24;
+static lv_obj_t *link_icon, *date_label, *loading[3];
+static lv_obj_t *license_panel,*license_title,*license_button,*license_caption;
+static enum license_state license_status;
+static int ignore_touch;
+static uint64_t last_activity, boot_start;
+static time_t last_second;
+static int last_eth=-1;
+static int last_cam;
+static time_t last_clock;
 static lv_display_t *display;
 static lv_indev_t *pointer;
 static uint32_t *framebuffer, *drawbuf;
@@ -19,6 +35,7 @@ static int calibration_count=-1;
 static lv_obj_t *light_buttons[2], *light_titles[2], *light_labels[2];
 static int light_states[2]={-1,-1};
 static lv_obj_t *recognition_label;
+static lv_obj_t *angle_panel,*angle_values[3];
 static AccessSnapshot access_view;
 static PalmParameters parameter_draft;
 static FaceParameters face_parameter_draft;
@@ -36,15 +53,12 @@ static const uint32_t test_colors[]={0xff0000,0x00ff00,0x0000ff,0xffffff,0x00000
 static enum ui_page page;
 static unsigned generation;
 static int px,py,pressed,link_state=-2,camera_state=-1;
-static char input[33],last_time[96];
+static char input[33];
 static const char *names[]={"用户管理","数据管理","信息查询","U盘功能","门禁设置","考勤设置","通讯设置","高级设置"};
-static const char *icons[]={LV_SYMBOL_EDIT,LV_SYMBOL_DIRECTORY,LV_SYMBOL_EYE_OPEN,LV_SYMBOL_USB,
-    LV_SYMBOL_HOME,LV_SYMBOL_LIST,LV_SYMBOL_SHUFFLE,LV_SYMBOL_SETTINGS};
-#define BG 0x0b1726
-#define CARD 0x182a3e
-#define ACCENT 0x51d5ee
-#define TEXT 0xf3f7fc
-#define MUTED 0x9eafc1
+static const lv_image_dsc_t *const icons[]={
+    &art_tile_users,&art_tile_data,&art_tile_query,&art_tile_usb,
+    &art_tile_door,&art_tile_attendance,&art_tile_network,&art_tile_settings
+};
 
 static uint32_t tick(void) { return (uint32_t)ui_monotonic_ms(); }
 static void flush(lv_display_t *d,const lv_area_t *a,uint8_t *p)
@@ -60,22 +74,6 @@ static void read_pointer(lv_indev_t *in,lv_indev_data_t *d)
     (void)in; d->point.x=px; d->point.y=py;
     d->state=pressed?LV_INDEV_STATE_PRESSED:LV_INDEV_STATE_RELEASED;
 }
-static lv_obj_t *box(lv_obj_t *parent,int x,int y,int w,int h,uint32_t color,int opa,int radius)
-{
-    lv_obj_t *o=lv_obj_create(parent); lv_obj_remove_style_all(o);
-    lv_obj_set_pos(o,x,y); lv_obj_set_size(o,w,h);
-    lv_obj_set_style_bg_color(o,lv_color_hex(color),0);
-    lv_obj_set_style_bg_opa(o,opa,0); lv_obj_set_style_radius(o,radius,0);
-    lv_obj_set_scrollable(o,false); return o;
-}
-static lv_obj_t *label(lv_obj_t *parent,const char *text,int x,int y,int w,const lv_font_t *font,uint32_t color)
-{
-    lv_obj_t *o=lv_label_create(parent); lv_obj_remove_style_all(o);
-    lv_obj_set_style_text_font(o,font,0); lv_obj_set_style_text_color(o,lv_color_hex(color),0);
-    lv_obj_set_style_text_align(o,LV_TEXT_ALIGN_CENTER,0);
-    lv_obj_set_pos(o,x,y); lv_obj_set_width(o,w); lv_label_set_text(o,text);
-    lv_obj_set_clickable(o,false); return o;
-}
 static void nav(lv_event_t *e)
 {
     int id=(int)(intptr_t)lv_event_get_user_data(e);
@@ -84,35 +82,66 @@ static void nav(lv_event_t *e)
     else if(id>=100) ui_show(UI_FEATURE,id-100);
     else ui_show((enum ui_page)id,0);
 }
-static lv_obj_t *button(lv_obj_t *parent,int x,int y,int w,int h,lv_event_cb_t cb,int id)
-{
-    lv_obj_t *o=box(parent,x,y,w,h,CARD,225,16);
-    lv_obj_set_clickable(o,true);
-    lv_obj_set_style_border_width(o,1,0);
-    lv_obj_set_style_border_color(o,lv_color_hex(0x36506a),0);
-    lv_obj_set_style_bg_color(o,lv_color_hex(0x286078),LV_STATE_PRESSED);
-    lv_obj_set_style_border_color(o,lv_color_hex(ACCENT),LV_STATE_PRESSED);
-    lv_obj_add_event_cb(o,cb,LV_EVENT_CLICKED,(void *)(intptr_t)id); return o;
-}
 static void topbar(void)
 {
-    lv_obj_t *b=box(root,0,0,480,52,BG,175,0);
-    /* Ethernet jack pictogram uses the same stroke/color vocabulary as icons. */
-    lv_obj_t *jack=box(b,20,16,24,19,BG,0,3);
-    lv_obj_set_style_border_width(jack,2,0);
-    lv_obj_set_style_border_color(jack,lv_color_hex(ACCENT),0);
-    for(int i=0;i<4;i++) box(jack,4+i*4,2,2,5,ACCENT,255,0);
-    link_label=label(b,"检测网线",52,12,180,&ky50_font_20,TEXT);
-    label(b,LV_SYMBOL_WIFI,300,16,28,&lv_font_montserrat_20,MUTED);
-    label(b,"未启用",332,12,128,&ky50_font_20,MUTED);
+    if(page==UI_HOME) {
+        theme_gradient(theme_box(root,0,0,480,146,0x050d18,255,0),0x050d18,181,0);
+        theme_gradient(theme_box(root,0,657,480,197,0x030911,255,0),0x030911,0,224);
+        /* Match the design's large time and compact date. Keep both colons
+         * and all six digits in one run, centered on the same row as the date. */
+        clock_label=theme_text(root,"",24,40-art_number.line_height/2,142,&art_number,TEXT);
+        lv_obj_set_style_text_align(clock_label,LV_TEXT_ALIGN_LEFT,0);
+        date_label=theme_text(root,"",174,40-art_date.line_height/2,210,&art_date,TEXT);
+        lv_obj_set_style_text_align(date_label,LV_TEXT_ALIGN_LEFT,0);
+        link_icon=theme_icon(root,&art_lan,404,39,TEXT);
+        wlan_ui_badge(root,443,39,1);
+        return;
+    }
+    int y=page==UI_STANDBY?36:27;
+    if(page!=UI_STANDBY)theme_box(root,0,0,480,55,HEADER,255,0);
+    link_icon=theme_icon(root,&art_lan,36,y,ONLINE);
+    link_label=theme_text(root,"检测网线",58,y-14,180,&art_small,ONLINE);
+    lv_obj_set_style_text_align(link_label,LV_TEXT_ALIGN_LEFT,0);
+    if (page==UI_WIFI) {
+        lv_obj_t *chip=theme_text(root,"RTL8189FTV",248,y-14,208,&ky50_font_20,MUTED);
+        lv_obj_set_style_text_align(chip,LV_TEXT_ALIGN_RIGHT,0);
+        return;
+    }
+    wlan_ui_badge(root,372,y,0);
 }
+
 static void heading(const char *title,enum ui_page back)
 {
-    lv_obj_t *b=button(root,20,72,64,54,nav,back);
-    label(b,LV_SYMBOL_LEFT,0,14,64,&lv_font_montserrat_24,TEXT);
-    label(root,title,94,80,292,&ky50_font_24,TEXT);
-    box(root,24,146,432,1,0x34516b,180,0);
+    theme_heading(root,title,nav,back);
 }
+static void rest_layer(void)
+{
+    lv_obj_t *bg=theme_icon(root,&art_rest,120,213,TEXT);
+    lv_image_set_pivot(bg,0,0);
+    lv_image_set_scale(bg,512);
+}
+
+static void boot_page(void)
+{
+    rest_layer();
+    theme_icon(root,&art_boot_door,240,337,TEXT);
+    lv_obj_t *brand=theme_text(root,"智能门禁",0,431,480,&art_brand,TEXT);
+    lv_obj_set_style_text_letter_space(brand,6,0);
+    for(int i=0;i<3;i++)loading[i]=theme_box(root,217+19*i,716,9,9,ACCENT,255,5);
+    theme_text(root,"正在启动",0,742,480,&ky50_font_20,0xd8e6f6);
+    boot_start=ui_monotonic_ms();
+}
+
+static void standby_page(void)
+{
+    rest_layer();
+    topbar();
+    clock_label=theme_text(root,"",0,237,480,&art_clock,0xf5faff);
+    date_label=theme_text(root,"",0,378,480,&ky50_font_24,0xd8e6f6);
+    theme_icon(root,&art_touch,168,754,0x94d7ff);
+    theme_text(root,"轻触屏幕唤醒",194,739,142,&ky50_font_20,0xd8e6f6);
+}
+
 /* Palm, three face pages, then two application pages. */
 static const struct {const char *title,*hint;int min,max,toggle;} parameter_rows[]={
     {"手掌检测阈值","范围 0.00-1.00，步长 0.01",0,100,0},
@@ -230,29 +259,77 @@ static void parameters_page(void)
     memset(parameter_dirty,0,sizeof(parameter_dirty));parameter_page=0;
     parameter_draft=(PalmParameters){0};face_parameter_draft=(FaceParameters){0};app_parameter_draft=(AppParameters){0};
     for(int i=0;i<3;i++) {
-        int y=168+i*166;lv_obj_t *card=box(root,24,y,432,152,CARD,240,16);
-        parameter_cards[i]=card;parameter_title[i]=label(card,"",16,12,400,&ky50_font_24,TEXT);
+        int y=168+i*166;lv_obj_t *card=theme_box(root,24,y,432,152,CARD,240,16);
+        parameter_cards[i]=card;parameter_title[i]=theme_text(card,"",16,12,400,&ky50_font_24,TEXT);
         for(int k=0;k<2;k++) {
-            lv_obj_t *b=button(card,k?326:24,52,82,58,parameter_adjust,2*i+k);
+            lv_obj_t *b=theme_button(card,k?326:24,52,82,58,parameter_adjust,2*i+k);
             parameter_controls[2*i+k]=b;
-            label(b,k?"+":"-",0,10,82,&lv_font_montserrat_32,ACCENT);
+            theme_text(b,k?"+":"-",0,10,82,&lv_font_montserrat_32,ACCENT);
             lv_obj_set_style_bg_opa(b,80,LV_STATE_DISABLED);
         }
-        parameter_value[i]=label(card,"--",120,62,192,&lv_font_montserrat_32,TEXT);
-        parameter_hint[i]=label(card,"",8,120,416,&ky50_font_20,MUTED);
+        parameter_value[i]=theme_text(card,"--",120,62,192,&lv_font_montserrat_32,TEXT);
+        parameter_hint[i]=theme_text(card,"",8,120,416,&ky50_font_20,MUTED);
     }
-    parameter_message=label(root,"",24,682,432,&ky50_font_20,ACCENT);
+    parameter_message=theme_text(root,"",24,682,432,&ky50_font_20,ACCENT);
     for(int k=0;k<2;k++) {
-        parameter_pages[k]=button(root,k?328:24,716,128,46,parameter_turn,k);
-        label(parameter_pages[k],k?"下一页":"上一页",0,8,128,&ky50_font_20,TEXT);
+        parameter_pages[k]=theme_button(root,k?328:24,716,128,46,parameter_turn,k);
+        theme_text(parameter_pages[k],k?"下一页":"上一页",0,8,128,&ky50_font_20,TEXT);
     }
-    parameter_page_label=label(root,"",152,724,176,&ky50_font_20,MUTED);
-    parameter_save=button(root,24,774,208,64,parameter_submit,0);
-    parameter_save_label=label(parameter_save,"",0,18,208,&ky50_font_24,TEXT);
-    lv_obj_t *back=button(root,248,774,208,64,nav,UI_ADVANCED);
-    label(back,"返回",0,18,208,&ky50_font_24,TEXT);
+    parameter_page_label=theme_text(root,"",152,724,176,&ky50_font_20,MUTED);
+    parameter_save=theme_button(root,24,774,208,64,parameter_submit,0);
+    theme_primary(parameter_save);
+    parameter_save_label=theme_text(parameter_save,"",0,18,208,&ky50_font_24,TEXT);
+    lv_obj_t *back=theme_button(root,248,774,208,64,nav,UI_ADVANCED);
+    theme_text(back,"返回",0,18,208,&ky50_font_24,TEXT);
     parameter_refresh();
 }
+static void request_license(lv_event_t *event)
+{
+    (void)event;
+    if(page==UI_HOME && !pending_action && license_status!=LICENSE_REQUESTING &&
+       license_status!=LICENSE_VERIFIED && license_status!=LICENSE_HIDDEN)
+        pending_action=UI_ACTION_AUTHORIZE;
+}
+
+static void show_license(void)
+{
+    if(!KY50_DEVICE_LICENSE || page!=UI_HOME)return;
+    if(license_status==LICENSE_HIDDEN) {
+        if(license_panel)lv_obj_set_hidden(license_panel,true);
+        return;
+    }
+    if(!license_panel) {
+        license_panel=theme_box(root,72,474,336,152,HEADER,238,20);
+        lv_obj_set_style_border_width(license_panel,1,0);
+        lv_obj_set_style_border_color(license_panel,lv_color_hex(LINE),0);
+        license_title=theme_text(license_panel,"",16,18,302,&ky50_font_24,TEXT);
+        license_button=theme_button(license_panel,22,67,290,62,request_license,0);
+        theme_primary(license_button);
+        license_caption=theme_text(license_button,"",4,15,280,&ky50_font_20,TEXT);
+    }
+    lv_obj_set_hidden(license_panel,false);
+    int verified=license_status==LICENSE_VERIFIED;
+    lv_label_set_text(license_title,verified?"设备已授权":"设备未授权");
+    lv_obj_set_state(license_button,LV_STATE_DISABLED,verified||license_status==LICENSE_REQUESTING);
+    const char *caption="请求设备授权";
+    switch(license_status) {
+    case LICENSE_NO_ETH: caption="请连接以太网后重试";break;
+    case LICENSE_REQUESTING: caption="正在申请授权";break;
+    case LICENSE_FAILED: caption="授权失败，点击重试";break;
+    case LICENSE_TIMEOUT: caption="授权超时，点击重试";break;
+    case LICENSE_VERIFIED: caption="正在重启应用";break;
+    default: break;
+    }
+    lv_label_set_text(license_caption,caption);
+}
+
+void ui_license_update(enum license_state state)
+{
+    if(!KY50_DEVICE_LICENSE || state==license_status)return;
+    license_status=state;
+    show_license();
+}
+
 static void hide_toast(lv_timer_t *timer)
 {
     (void)timer; if(toast) lv_obj_set_hidden(toast,true); toast_timer=NULL;
@@ -260,7 +337,13 @@ static void hide_toast(lv_timer_t *timer)
 static void bell(lv_event_t *e)
 {
     (void)e;
-    if(!toast) toast=label(root,"",40,610,400,&ky50_font_24,TEXT);
+    if(!toast) {
+        toast=theme_text(root,"",112,642,256,&ky50_font_20,TEXT);
+        lv_obj_set_style_bg_color(toast,lv_color_hex(HEADER),0);
+        lv_obj_set_style_bg_opa(toast,230,0);
+        lv_obj_set_style_pad_all(toast,12,0);
+        lv_obj_set_style_radius(toast,12,0);
+    }
     lv_label_set_text(toast,"门铃暂未实现");
     lv_obj_set_hidden(toast,false);
     if(toast_timer) lv_timer_delete(toast_timer);
@@ -293,7 +376,7 @@ void ui_factory_lights(int white,int infrared)
         lv_label_set_text_fmt(light_titles[i],"%s%s",state>0?"关闭":"开启",i?"红外灯":"白光灯");
         lv_label_set_text(light_labels[i],state<0?"设备不可用":state?"当前：开启":"当前：关闭");
         lv_obj_set_style_text_color(light_labels[i],lv_color_hex(state>0?ACCENT:MUTED),0);
-        lv_obj_set_style_border_color(light_buttons[i],lv_color_hex(state>0?ACCENT:0x36506a),0);
+        lv_obj_set_style_border_color(light_buttons[i],lv_color_hex(state>0?ACCENT:LINE),0);
     }
 }
 void ui_factory_rtsp(int state)
@@ -302,28 +385,530 @@ void ui_factory_rtsp(int state)
     if(!rtsp_button)return;
     lv_label_set_text(rtsp_title,state==2?"关闭RTSP":state==1?"正在开启":state==3?"正在关闭":"开启RTSP");
     lv_obj_set_state(rtsp_button,LV_STATE_DISABLED,state==1||state==3);
-    lv_obj_set_style_border_color(rtsp_button,lv_color_hex(state==2?ACCENT:0x36506a),0);
+    lv_obj_set_style_border_color(rtsp_button,lv_color_hex(state==2?ACCENT:LINE),0);
 }
 void ui_set_source(const char *name)
 {
     snprintf(source_name,sizeof(source_name),"%s",name);
-    if(source_label) lv_label_set_text_fmt(source_label,"当前显示：%s",source_name);
+    if(source_label) lv_label_set_text_fmt(source_label,page==UI_FACTORY?"显示 %s":"当前显示：%s",source_name);
+}
+static uint64_t tts_pressed;
+uint64_t ui_tts_request_ms(void) { return tts_pressed; }
+void ui_tts_request(int stop)
+{
+    if(page!=UI_TTS||pending_action)return;
+    if(!stop)tts_pressed=ui_monotonic_ms();
+    pending_action=stop?UI_ACTION_TTS_STOP:UI_ACTION_TTS;
+    ui_tts_state(stop?TTS_STOPPING:TTS_SYNTH);
 }
 enum ui_action ui_take_action(void)
 {
     enum ui_action a=pending_action;pending_action=UI_ACTION_NONE;return a;
 }
-static void factory_action(lv_event_t *e)
+static lv_obj_t *io_fields[IO_FIELDS], *formats[2];
+static int wg34;
+void ui_io_result(enum io_field field, const char *text)
+{
+    if((unsigned)field>=IO_FIELDS)return;
+    if(page==UI_FACTORY && (field==IO_WIFI || field==IO_ETH))ui_factory_status(text);
+    /* Only the active page has labels. TX and RX can complete in the same poll. */
+    lv_obj_t *o=io_fields[field];
+    if(o && strcmp(lv_label_get_text(o),text)) {
+        lv_label_set_text(o,text);
+        lv_obj_set_style_text_color(o,lv_color_hex(!strcmp(text,"高电平")?ONLINE:
+            !strcmp(text,"不可用")?ERROR_FG:ACCENT),0);
+    }
+}
+
+static void select_format(int index)
+{
+    wg34=index;
+    for(int i=0;i<2;i++) {
+        lv_obj_set_style_border_color(formats[i],lv_color_hex(i==index?ACCENT:LINE),0);
+        lv_obj_set_style_bg_color(formats[i],lv_color_hex(i==index?PRIMARY:CARD),0);
+    }
+}
+
+static void format_action(lv_event_t *e)
+{
+    select_format((int)(intptr_t)lv_event_get_user_data(e));
+}
+
+static void io_action(lv_event_t *e)
+{
+    enum ui_action action=(enum ui_action)(intptr_t)lv_event_get_user_data(e);
+    if(!pending_action)
+        pending_action=action==UI_ACTION_WG26 && wg34 ? UI_ACTION_WG34 : action;
+}
+
+static void rtc_test_page(void)
+{
+    static const struct {const char *title,*hint;enum ui_action action;} tests[]={
+        {"RTC 走时测试","读取外置 RTC，检查走时",UI_ACTION_RTC},
+        {"校准系统时间","通过网线或 Wi-Fi 获取北京时间",UI_ACTION_TIME_SYNC},
+        {"校准 RTC","将系统时间写入外置 RTC",UI_ACTION_RTC_SET}
+    };
+    heading("",UI_FACTORY);
+    theme_text(root,"RTC测试",82,82,316,&ky50_font_24,TEXT);
+    lv_obj_t *card=theme_box(root,24,166,432,152,LIST,255,20);
+    theme_text(card,"测试结果",0,22,432,&ky50_font_20,MUTED);
+    io_fields[IO_RTC]=theme_text(card,"请选择测试项目",8,68,416,&ky50_font_20,ACCENT);
+    for(int i=0;i<3;i++) {
+        lv_obj_t *b=theme_button(root,24,344+i*164,432,140,io_action,tests[i].action);
+        theme_text(b,tests[i].title,0,29,430,&ky50_font_24,TEXT);
+        theme_text(b,tests[i].hint,0,79,430,&ky50_font_20,MUTED);
+    }
+}
+
+static void wiegand_test_page(void)
+{
+    heading("",UI_FACTORY);
+    theme_text(root,"韦根测试",82,82,316,&ky50_font_24,TEXT);
+    lv_obj_t *card=theme_box(root,24,166,432,118,LIST,255,20);
+    theme_text(card,"韦根电平",0,17,432,&ky50_font_20,MUTED);
+    io_fields[IO_WG_LEVEL]=theme_text(card,"读取中",0,60,432,&ky50_font_24,ACCENT);
+
+    lv_obj_t *rx=theme_button(root,24,304,432,128,io_action,UI_ACTION_WG_RX);
+    theme_text(rx,"韦根输入",0,20,430,&ky50_font_24,TEXT);
+    io_fields[IO_RX]=theme_text(rx,"等待输入",0,72,430,&ky50_font_20,ACCENT);
+
+    theme_text(root,"韦根输出",24,468,432,&ky50_font_24,TEXT);
+    for(int i=0;i<2;i++) {
+        formats[i]=theme_button(root,24+i*224,524,208,84,format_action,i);
+        theme_text(formats[i],i?"WG34":"WG26",0,25,206,&ky50_font_24,TEXT);
+    }
+    select_format(0);
+    io_fields[IO_TX]=theme_text(root,"待发送",24,649,432,&ky50_font_20,ACCENT);
+    lv_obj_t *send=theme_button(root,24,727,432,84,io_action,UI_ACTION_WG26);
+    theme_primary(send);
+    theme_text(send,"发送 12345",0,25,430,&ky50_font_24,TEXT);
+}
+
+static struct {
+    lv_obj_t *switch_state,*level,*step[2],*result;
+} tamper_ui;
+
+void ui_tamper_update(enum tamper_stage stage,int level)
+{
+    if(page!=UI_TAMPER)return;
+    static const char *const messages[]={
+        [TAMPER_WAIT]="正在读取防拆开关",
+        [TAMPER_RELEASE_FIRST]="请先松开 SW2，再开始测试",
+        [TAMPER_PRESS]="请按下防拆开关 SW2",
+        [TAMPER_RELEASE]="已检测到按下，请松开 SW2",
+        [TAMPER_PASSED]="防拆输入测试通过",
+        [TAMPER_BUSY]="GPIOA14 已被占用",
+        [TAMPER_FAILED]="无法读取防拆开关"
+    };
+    int pressed=stage==TAMPER_RELEASE || stage==TAMPER_PASSED;
+    int passed=stage==TAMPER_PASSED;
+    int error=stage==TAMPER_BUSY || stage==TAMPER_FAILED;
+    lv_label_set_text(tamper_ui.switch_state,level<0?"--":level?"已松开":"已按下");
+    lv_label_set_text(tamper_ui.level,level<0?"--":level?"高电平  1":"低电平  0");
+    lv_label_set_text(tamper_ui.result,messages[stage]);
+    lv_obj_set_style_text_color(tamper_ui.result,lv_color_hex(error?ERROR_FG:passed?ONLINE:TEXT),0);
+    for(int i=0;i<2;i++) {
+        int done=i?passed:pressed;
+        lv_label_set_text(tamper_ui.step[i],done?"已检测":error?"不可用":"等待");
+        lv_obj_set_style_text_color(tamper_ui.step[i],lv_color_hex(done?ONLINE:MUTED),0);
+    }
+}
+
+static void tamper_page(void)
+{
+    heading("",UI_FACTORY);
+    theme_text(root,"防拆报警测试",82,82,316,&ky50_font_24,TEXT);
+    lv_obj_t *card=theme_box(root,24,166,432,170,LIST,255,20);
+    theme_text(card,"防拆开关 SW2",12,29,200,&ky50_font_20,MUTED);
+    theme_text(card,"GPIOA14",220,29,200,&ky50_font_20,MUTED);
+    theme_box(card,215,28,1,112,LINE,255,0);
+    tamper_ui.switch_state=theme_text(card,"",12,89,200,&ky50_font_24,ACCENT);
+    tamper_ui.level=theme_text(card,"",220,89,200,&ky50_font_24,ACCENT);
+    tamper_ui.result=theme_text(root,"",16,370,448,&ky50_font_24,TEXT);
+    for(int i=0;i<2;i++) {
+        card=theme_box(root,24+i*224,443,208,128,CARD,255,16);
+        theme_text(card,i?"2  松开":"1  按下",0,19,206,&ky50_font_20,TEXT);
+        tamper_ui.step[i]=theme_text(card,"",0,67,206,&ky50_font_24,MUTED);
+    }
+    theme_text(root,"报警继电器 K1 由开关直接控制",16,608,448,&ky50_font_20,MUTED);
+    theme_text(root,"请听按下和松开时是否有动作声",16,648,448,&ky50_font_20,MUTED);
+    lv_obj_t *reset=theme_button(root,24,727,432,84,io_action,UI_ACTION_TAMPER_RESET);
+    theme_primary(reset);
+    theme_text(reset,"重新测试",0,24,430,&ky50_font_24,TEXT);
+    ui_tamper_update(TAMPER_WAIT,-1);
+}
+
+static struct {
+    lv_obj_t *title, *detail, *values[4], *count, *ssid, *scan, *repeat, *caption;
+    int busy;
+} wifi;
+
+static void wifi_action(lv_event_t *e)
+{
+    if (pending_action) return;
+    int id=(int)(intptr_t)lv_event_get_user_data(e);
+    pending_action=wifi.busy?UI_ACTION_WIFI_STOP:(enum ui_action)id;
+}
+
+static void wifi_value(int row,const char *value,uint32_t color)
+{
+    lv_label_set_text(wifi.values[row],value);
+    lv_obj_set_style_text_color(wifi.values[row],lv_color_hex(color),0);
+}
+
+void ui_wifi_update(const struct wifi_report *r)
+{
+    if (page!=UI_WIFI) return;
+    const struct wifi_state *s=&r->state;
+    char id[32], detail[96], title[80], count[96];
+    int busy=r->phase==WIFI_RUNNING || r->phase==WIFI_STOPPING;
+    wifi.busy=busy;
+    lv_obj_set_state(wifi.scan,LV_STATE_DISABLED,busy);
+    lv_obj_set_state(wifi.repeat,LV_STATE_DISABLED,r->phase==WIFI_STOPPING);
+    lv_label_set_text(wifi.caption,busy?"停止测试":"连续探测");
+    wifi_value(0,s->host?"已注册":"未注册",s->host?ONLINE:ERROR_FG);
+    snprintf(id,sizeof(id),"%04X:%04X",s->vendor,s->device);
+    wifi_value(1,s->present?(s->vendor?id:"已识别"):busy?"探测中":"未发现",
+               s->present?ONLINE:busy?ACCENT:MUTED);
+    wifi_value(2,s->bound?"已绑定":!s->loaded?"未加载":s->present?"已加载，未绑定":"已加载",
+               s->bound?ONLINE:!s->loaded?ERROR_FG:ACCENT);
+    wifi_value(3,s->wlan?"已就绪":"未就绪",s->wlan?ONLINE:MUTED);
+
+    const char *summary="等待测试", *hint="扫描附近的 2.4 GHz 热点";
+    const char *stats="热点数量    --       最强信号    --", *ssid="--";
+    uint32_t color=ACCENT;
+    if (r->phase==WIFI_STOPPING) {
+        summary="正在停止"; hint="等待本轮测试结束";
+    } else if (busy) {
+        summary=s->wlan?"正在扫描热点":"正在检测无线模块";
+        if (r->repeat) {
+            snprintf(title,sizeof(title),"连续探测   %d / %d",r->attempt?r->attempt:1,WIFI_TEST_LIMIT);
+            summary=title;
+        }
+        hint=s->wlan?"扫描完成后显示最强热点":"请观察 U15 的 CLK 和 CMD";
+    } else if (r->phase==WIFI_FINISHED) {
+        if (r->rc==-ECANCELED) {
+            summary="测试已停止"; hint="可重新开始测试";
+        } else if (r->rc) {
+            color=ERROR_FG;
+            summary=r->rc==-EBUSY?"测试通道忙":!r->attempt?"无法启动测试":!s->host?"SDIO1 主机未就绪":
+                    !s->present?"未发现 SDIO 设备":!s->loaded?"无线驱动未加载":
+                    !s->bound?"无线驱动未绑定":!s->wlan?"无线网卡未就绪":"热点扫描失败";
+            if (r->attempt) snprintf(detail,sizeof(detail),"第 %d 次    返回码 %d",r->attempt,r->rc);
+            else snprintf(detail,sizeof(detail),"返回码 %d",r->rc);
+            hint=r->rc==-EBUSY?"请等待其他测试完成后重试":detail;
+        } else if (!r->scan.count) {
+            summary="未发现热点"; hint="请确认附近有 2.4 GHz 热点";
+            stats="热点数量    0       最强信号    --";
+        } else {
+            summary="扫描成功"; hint="已发现附近的 2.4 GHz 热点"; color=ONLINE;
+            snprintf(count,sizeof(count),"热点数量    %u       最强信号    %d dBm",r->scan.count,r->scan.dbm);
+            stats=count;
+            ssid=r->scan.ssid[0]?r->scan.ssid:"隐藏热点";
+        }
+    }
+    lv_label_set_text(wifi.title,summary);
+    lv_obj_set_style_text_color(wifi.title,lv_color_hex(color),0);
+    lv_label_set_text(wifi.detail,hint);
+    lv_label_set_text(wifi.count,stats);
+    lv_label_set_text(wifi.ssid,ssid);
+}
+
+static void wifi_page(void)
+{
+    heading("",UI_FACTORY);
+    theme_text(root,"Wi-Fi 测试",82,82,316,&ky50_font_24,TEXT);
+    lv_obj_t *card=theme_box(root,24,162,432,110,CARD,255,18);
+    theme_gradient(card,LIST,255,255);
+    wifi.title=theme_text(card,"读取中",10,17,412,&ky50_font_24,ACCENT);
+    wifi.detail=theme_text(card,"",10,63,412,&ky50_font_20,TEXT);
+    card=theme_box(root,24,290,432,240,LIST,255,16);
+    static const char *labels[]={"SDIO1 主机","SDIO 设备","8189fs 驱动","wlan0 网卡"};
+    for (int i=0;i<4;i++) {
+        if (i) theme_box(card,20,60*i,392,1,LINE,155,0);
+        lv_obj_t *key=theme_text(card,labels[i],20,60*i+16,172,&ky50_font_20,TEXT);
+        lv_obj_set_style_text_align(key,LV_TEXT_ALIGN_LEFT,0);
+        wifi.values[i]=theme_text(card,"--",192,60*i+16,220,&ky50_font_20,MUTED);
+        lv_obj_set_style_text_align(wifi.values[i],LV_TEXT_ALIGN_RIGHT,0);
+    }
+    card=theme_box(root,24,548,432,104,LIST,255,16);
+    wifi.count=theme_text(card,"",10,14,412,&ky50_font_20,TEXT);
+    theme_text(card,"最强热点",12,60,96,&ky50_font_20,MUTED);
+    wifi.ssid=theme_text(card,"--",115,60,297,&ky50_font_20,ACCENT);
+    lv_obj_set_style_text_align(wifi.ssid,LV_TEXT_ALIGN_RIGHT,0);
+    lv_label_set_long_mode(wifi.ssid,LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_height(wifi.ssid,28);
+    theme_text(root,"连续探测最多 30 次，发现设备后停止重扫",12,682,456,&ky50_font_20,MUTED);
+    wifi.busy=0;
+    wifi.scan=theme_button(root,24,742,208,76,wifi_action,UI_ACTION_WIFI);
+    theme_primary(wifi.scan);
+    theme_text(wifi.scan,"单次扫描",0,21,206,&ky50_font_24,TEXT);
+    wifi.repeat=theme_button(root,248,742,208,76,wifi_action,UI_ACTION_WIFI_REPEAT);
+    wifi.caption=theme_text(wifi.repeat,"连续探测",0,21,206,&ky50_font_24,TEXT);
+}
+
+/* Only the UI thread touches these controls. Keep the selected level in RAM. */
+static int speaker_level=4;
+static enum speaker_state speaker_state;
+static lv_obj_t *speaker_keys[8], *speaker_bars[8], *speaker_value;
+static lv_obj_t *speaker_play, *speaker_caption, *speaker_status;
+
+int ui_speaker_level(void) { return speaker_level; }
+
+void ui_speaker_state(enum speaker_state state)
+{
+    speaker_state=state;
+    if(page!=UI_SPEAKER)return;
+    int busy=state==SPK_PLAYING;
+    lv_label_set_text_fmt(speaker_value,"%d / 8",speaker_level);
+    for(int i=0;i<8;i++) {
+        int selected=i+1==speaker_level;
+        lv_obj_set_style_bg_color(speaker_keys[i],lv_color_hex(selected?PRIMARY:CARD),0);
+        lv_obj_set_style_border_color(speaker_keys[i],lv_color_hex(selected?ACCENT:LINE),0);
+        lv_obj_set_style_bg_color(speaker_bars[i],lv_color_hex(i<speaker_level?ACCENT:LINE),0);
+        lv_obj_set_state(speaker_keys[i],LV_STATE_DISABLED,busy);
+    }
+    lv_obj_set_state(speaker_play,LV_STATE_DISABLED,busy);
+    lv_label_set_text(speaker_caption,busy?"播放中":"播放");
+    lv_label_set_text(speaker_status,state==SPK_FAILED?"播放失败，请重试":
+        state==SPK_DONE?"播放完成":busy?"正在播放，返回可停止":"请选择音量");
+    lv_obj_set_style_text_color(speaker_status,lv_color_hex(
+        state==SPK_FAILED?ERROR_FG:state==SPK_DONE?ONLINE:MUTED),0);
+}
+
+static void speaker_action(lv_event_t *e)
+{
+    int level=(int)(intptr_t)lv_event_get_user_data(e);
+    if(speaker_state==SPK_PLAYING || pending_action)return;
+    if(level>=1 && level<=8) {
+        speaker_level=level;
+        ui_speaker_state(SPK_IDLE);
+    } else if(level==0) {
+        pending_action=UI_ACTION_SPEAKER;
+        ui_speaker_state(SPK_PLAYING);
+    }
+}
+
+static void speaker_page(void)
+{
+    /* The design kit's title subset lacks 播 and 放. */
+    heading("",UI_FACTORY);
+    theme_text(root,"播放设置",82,82,316,&ky50_font_24,TEXT);
+    lv_obj_t *card=theme_box(root,24,178,432,170,LIST,255,20);
+    theme_icon(card,&art_speaker,40,45,ACCENT);
+    theme_text(card,"音量",62,28,56,&ky50_font_24,TEXT);
+    speaker_value=theme_text(card,"",294,28,120,&ky50_font_24,ACCENT);
+    for(int i=0;i<8;i++) {
+        speaker_bars[i]=theme_box(card,24+i*49,128-i*6,41,12+i*6,LINE,255,5);
+        speaker_keys[i]=theme_button(root,24+(i%4)*111,380+(i/4)*105,99,90,speaker_action,i+1);
+        char digit[2]={(char)('1'+i),0};
+        theme_text(speaker_keys[i],digit,0,(90-art_number.line_height)/2,97,&art_number,TEXT);
+    }
+    speaker_status=theme_text(root,"",24,620,432,&ky50_font_20,MUTED);
+    speaker_play=theme_button(root,24,688,432,92,speaker_action,0);
+    theme_primary(speaker_play);
+    speaker_caption=theme_text(speaker_play,"",0,28,430,&ky50_font_24,TEXT);
+    ui_speaker_state(speaker_state==SPK_PLAYING?SPK_PLAYING:SPK_IDLE);
+}
+
+static struct {
+    lv_obj_t *time,*status,*record,*play,*record_text,*play_text,*levels[8],*bars[16];
+    enum mic_state state;
+    unsigned duration;
+    int level;
+} mic;
+
+int ui_mic_level(void) {return mic.level;}
+
+void ui_mic_state(enum mic_state state,unsigned duration_ms,unsigned peak)
+{
+    if(page!=UI_MIC)return;
+    int recording=state==MIC_RECORDING,playing=state==MIC_PLAYING;
+    int busy=recording||playing;
+    int has_clip=duration_ms&&!recording;
+    static const char *const messages[]={
+        [MIC_IDLE]="点击开始录音，最长 30 秒",
+        [MIC_RECORDING]="正在录音，请对着麦克风说话",
+        [MIC_READY]="录音完成，可以回放",
+        [MIC_PLAYING]="正在回放",
+        [MIC_DONE]="回放完成",
+        [MIC_SHORT]="录音太短，请重新录音",
+        [MIC_FAILED]="录音失败，请检查麦克风设备",
+        [MIC_PLAY_FAILED]="回放失败，请重试",
+        [MIC_BUSY]="音频设备忙，请稍后重试"
+    };
+    unsigned seconds=(duration_ms+(!recording&&duration_ms?999:0))/1000;
+    lv_label_set_text_fmt(mic.time,"00:%02u",seconds);
+    /* 3 dB steps make quiet speech visible without displaying raw PCM. */
+    for(int i=0;i<16;i++) {
+        unsigned threshold=(i%2?180u:128u)<<(i/2);
+        uint32_t color=peak>=threshold?(i>=14?ERROR_FG:ONLINE):LINE;
+        lv_obj_set_style_bg_color(mic.bars[i],lv_color_hex(color),0);
+    }
+    if(recording && mic.state==state) return;
+    mic.state=state;
+    mic.duration=duration_ms;
+    lv_label_set_text(mic.status,messages[state]);
+    lv_obj_set_style_text_color(mic.status,lv_color_hex(state>=MIC_SHORT?ERROR_FG:
+        state==MIC_IDLE?MUTED:ONLINE),0);
+    lv_label_set_text(mic.record_text,recording?"停止录音":has_clip?"重新录音":"开始录音");
+    lv_label_set_text(mic.play_text,playing?"停止回放":"回放");
+    lv_obj_set_state(mic.record,LV_STATE_DISABLED,playing);
+    lv_obj_set_state(mic.play,LV_STATE_DISABLED,!has_clip);
+    lv_obj_set_style_opa(mic.record,playing?100:255,0);
+    lv_obj_set_style_opa(mic.play,has_clip?255:100,0);
+    for(int i=0;i<8;i++) {
+        int selected=i+1==mic.level;
+        lv_obj_set_style_bg_color(mic.levels[i],lv_color_hex(selected?PRIMARY:CARD),0);
+        lv_obj_set_style_border_color(mic.levels[i],lv_color_hex(selected?ACCENT:LINE),0);
+        lv_obj_set_state(mic.levels[i],LV_STATE_DISABLED,busy);
+    }
+}
+
+static void mic_action(lv_event_t *e)
 {
     int id=(int)(intptr_t)lv_event_get_user_data(e);
-    if(id==0) { screen_color=0;ui_show(UI_SCREEN_TEST,0);return; }
-    static const enum ui_action actions[]={UI_ACTION_NONE,UI_ACTION_RGB,UI_ACTION_IR,
-        UI_ACTION_DVP,UI_ACTION_RELAY,UI_ACTION_NONE,UI_ACTION_NONE,UI_ACTION_WHITE_LIGHT,
-        UI_ACTION_IR_LIGHT,UI_ACTION_SPEAKER,UI_ACTION_NONE,UI_ACTION_NONE,UI_ACTION_NONE,UI_ACTION_FACE_IR_CALIBRATE,UI_ACTION_RTSP};
-    if(id<0||id>=15) return;
-    if(!actions[id]) { ui_factory_status("此项目暂未实现");return; }
-    if(!pending_action) { pending_action=actions[id];ui_factory_status("正在处理，请稍候"); }
+    if(pending_action)return;
+    if(id>0) {
+        mic.level=id;
+        ui_mic_state(mic.state,mic.duration,0);
+    } else if(mic.state==MIC_RECORDING||mic.state==MIC_PLAYING)
+        pending_action=UI_ACTION_MIC_STOP;
+    else pending_action=id==0?UI_ACTION_MIC_RECORD:UI_ACTION_MIC_PLAY;
 }
+
+static void mic_page(void)
+{
+    heading("",UI_FACTORY);
+    theme_text(root,"MIC 测试",82,82,316,&ky50_font_24,TEXT);
+    lv_obj_t *card=theme_box(root,24,161,432,226,LIST,255,20);
+    theme_icon(card,&art_mic,44,44,ACCENT);
+    theme_text(card,"录音时长",64,28,110,&ky50_font_24,TEXT);
+    mic.time=theme_text(card,"",257,22,154,&art_number,TEXT);
+    for(int i=0;i<16;i++)
+        mic.bars[i]=theme_box(card,26+24*i,99,19,28,LINE,255,5);
+    mic.status=theme_text(card,"",10,161,410,&ky50_font_20,MUTED);
+    theme_text(root,"回放音量",24,413,432,&ky50_font_24,TEXT);
+    for(int i=0;i<8;i++) {
+        char digit[]={(char)('1'+i),0};
+        mic.levels[i]=theme_button(root,24+(i%4)*111,467+(i/4)*80,99,68,mic_action,i+1);
+        theme_text(mic.levels[i],digit,0,12,97,&art_number,TEXT);
+    }
+    mic.record=theme_button(root,24,656,208,88,mic_action,0);
+    theme_primary(mic.record);
+    mic.record_text=theme_text(mic.record,"",0,26,206,&ky50_font_24,TEXT);
+    mic.play=theme_button(root,248,656,208,88,mic_action,-1);
+    mic.play_text=theme_text(mic.play,"",0,26,206,&ky50_font_24,TEXT);
+    theme_text(root,"返回或重新录音将清除本次录音",15,778,450,&ky50_font_20,MUTED);
+    mic.level=4;
+    ui_mic_state(MIC_IDLE,0,0);
+}
+
+static void factory_action(lv_event_t *e)
+{
+    enum ui_action action=(enum ui_action)(intptr_t)lv_event_get_user_data(e);
+    if(action==UI_ACTION_BELL) {ui_factory_status("门铃暂未实现");return;}
+    if(!pending_action) {
+        pending_action=action;
+        ui_factory_status("正在处理，请稍候");
+    }
+}
+
+static void factory_nav(lv_event_t *e)
+{
+    enum ui_page dest=(enum ui_page)(intptr_t)lv_event_get_user_data(e);
+    if(dest==UI_SCREEN_TEST)screen_color=0;
+    ui_show(dest,0);
+}
+
+/* Keep the original grid anchored at the top. J19 follows the last key row. */
+enum { GRID_X=14, GRID_Y=188, GRID_W=144, GRID_H=56, GRID_DX=154, GRID_DY=65,
+       GRID_ROWS=9, INPUT_Y=GRID_Y+(GRID_ROWS-1)*GRID_DY+GRID_H+14 };
+static lv_obj_t *factory_key(int slot,const char *title,const lv_image_dsc_t *icon,
+                             lv_event_cb_t cb,int id)
+{
+    int x=GRID_X+slot%3*GRID_DX,y=GRID_Y+slot/3*GRID_DY;
+    lv_obj_t *b=theme_button(root,x,y,GRID_W,GRID_H,cb,id);
+    int light=cb==factory_action && (id==UI_ACTION_WHITE_LIGHT||id==UI_ACTION_IR_LIGHT);
+    int bell=cb==factory_action && id==UI_ACTION_BELL;
+    if(icon) {
+        lv_obj_t *img=theme_icon(b,icon,20,27,bell?MUTED:ACCENT);
+        lv_image_set_scale(img,20*256/icon->header.w);
+    }
+    int wireless=cb==factory_nav && id==UI_WIFI;
+    if(wireless)wlan_icon(b,20,27,ACCENT);
+    int left=icon||wireless?31:0;
+    lv_obj_t *label=theme_text(b,title,left,light||bell?3:15,GRID_W-left-2,
+                               &ky50_font_16,bell?MUTED:TEXT);
+    if(light) {
+        int i=id==UI_ACTION_IR_LIGHT;
+        light_buttons[i]=b;
+        light_titles[i]=label;
+        light_labels[i]=theme_text(b,"",left,27,GRID_W-left-2,&ky50_font_16,MUTED);
+    } else if(bell) {
+        theme_text(b,"未实现",left,27,GRID_W-left-2,&ky50_font_16,MUTED);
+    } else if(cb==factory_action && id==UI_ACTION_RTSP) {
+        rtsp_button=b;
+        rtsp_title=label;
+    }
+    return b;
+}
+
+static void factory_page(void)
+{
+    lv_obj_t *back=theme_button(root,6,56,66,60,nav,UI_ADVANCED);
+    theme_clear_button(back);
+    theme_icon(back,&art_back,33,30,TEXT);
+    theme_text(root,"工厂测试",140,70,200,&ky50_font_24,TEXT);
+    source_label=theme_text(root,"",348,74,118,&ky50_font_16,ACCENT);
+    lv_label_set_text_fmt(source_label,"显示 %s",source_name);
+    lv_obj_t *status=theme_box(root,GRID_X,119,452,60,LIST,255,12);
+    factory_label=theme_text(status,factory_text,0,0,436,&ky50_font_20,ONLINE);
+    lv_obj_set_style_text_line_space(factory_label,0,0);
+    lv_obj_set_style_max_height(factory_label,56,0);
+    lv_label_set_long_mode(factory_label,LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_center(factory_label);
+
+    factory_key(0,"RGB显示",&art_camera,factory_action,UI_ACTION_RGB);
+    factory_key(1,"IR显示",&art_camera,factory_action,UI_ACTION_IR);
+    factory_key(2,"DVP显示",&art_camera,factory_action,UI_ACTION_DVP);
+    factory_key(3,"屏幕测试",&art_display,factory_nav,UI_SCREEN_TEST);
+    if(KY50_ENABLE_FACE)
+        factory_key(4,"人脸双摄对齐",&art_focus,factory_action,UI_ACTION_FACE_IR_CALIBRATE);
+    factory_key(5,"",&art_signal,factory_action,UI_ACTION_RTSP);
+    ui_factory_rtsp(rtsp_state);
+
+    factory_key(6,"",&art_light,factory_action,UI_ACTION_WHITE_LIGHT);
+    factory_key(7,"",&art_light,factory_action,UI_ACTION_IR_LIGHT);
+    ui_factory_lights(light_states[0],light_states[1]);
+    factory_key(8,"防拆报警测试",&art_bell,factory_nav,UI_TAMPER);
+    if(KY50_LCD_RST_K13) {
+        factory_key(9,"SPK测试",&art_speaker,factory_nav,UI_SPEAKER);
+        factory_key(10,"MIC测试",&art_mic,factory_nav,UI_MIC);
+        factory_key(11,"TTS测试",&art_speaker,factory_nav,UI_TTS);
+    }
+    factory_key(12,"IC刷卡测试",&art_card,factory_action,UI_ACTION_IC);
+    factory_key(13,"ID刷卡测试",&art_card,factory_action,UI_ACTION_ID);
+    factory_key(14,"门铃测试",&art_bell,factory_action,UI_ACTION_BELL);
+    factory_key(15,"Wi-Fi测试",NULL,factory_nav,UI_WIFI);
+    factory_key(16,"Wi-Fi 扫描",&art_signal,io_action,UI_ACTION_WIFI);
+    factory_key(17,"以太网测试",&art_lan,io_action,UI_ACTION_ETH);
+    factory_key(18,"继电器测试",&art_power,factory_action,UI_ACTION_RELAY);
+    factory_key(19,"RTC测试",&art_tile_attendance,factory_nav,UI_RTC_TEST);
+    factory_key(20,"韦根测试",&art_signal,factory_nav,UI_WIEGAND_TEST);
+    factory_key(21,"RS485测试",&art_lan,factory_nav,UI_RS485);
+    factory_key(22,"RS232测试",&art_lan,factory_nav,UI_RS232);
+    factory_key(23,"串口1测试(J6)",&art_lan,factory_nav,UI_UART1);
+    factory_key(24,"USB Host测试",&art_tile_usb,factory_nav,UI_USB_HOST);
+
+    static const char *names[]={"开门按键","门磁","消防输入"};
+    for(int i=0;i<3;i++) {
+        lv_obj_t *card=theme_box(root,GRID_X+i*GRID_DX,INPUT_Y,GRID_W,62,LIST,255,12);
+        theme_text(card,names[i],0,5,GRID_W,&ky50_font_16,MUTED);
+        io_fields[IO_KEY+i]=theme_text(card,"读取中",0,32,GRID_W,&ky50_font_16,ACCENT);
+    }
+}
+
 static void next_color(lv_event_t *e)
 {
     (void)e;
@@ -338,24 +923,80 @@ static void key(lv_event_t *e)
     else if(k==11) { if(n) input[n-1]=0; }
     else if(n<sizeof(input)-1) { input[n]='0'+k; input[n+1]=0; }
     lv_label_set_text(input_label,*input?input:"请输入数字");
+    lv_obj_set_style_text_color(input_label,lv_color_hex(*input?TEXT:MUTED),0);
 }
+void ui_palm_angles(const HandOverlay *hand)
+{
+    if(!KY50_ENABLE_PALM||!KY50_SHOW_PALM_ANGLES)return;
+    /* Leave the header, recognition messages and bottom controls unobstructed. */
+    int y=694;
+    if(page==UI_PALM_ENROLL) {
+        if(user_ui_enrollment_kind()==CREDENTIAL_FINGER)return;
+        y=616;
+    } else if(page==UI_FACE_IR_CALIBRATE)y=568;
+    else if(page!=UI_HOME&&page!=UI_CAMERA_PREVIEW)return;
+    if(!hand) {
+        if(angle_panel)lv_obj_set_hidden(angle_panel,true);
+        return;
+    }
+    if(!angle_panel) {
+        static const char *const axes[]={"Pitch","Yaw","Roll"};
+        const lv_font_t *font=&lv_font_montserrat_20;
+        int top=(44-font->line_height)/2;
+        angle_panel=theme_box(root,12,y,456,44,HEADER,210,12);
+        for(int i=0;i<3;i++) {
+            int x=152*i;
+            if(i)theme_box(angle_panel,x,11,1,22,LINE,255,0);
+            lv_obj_t *label=theme_text(angle_panel,axes[i],x+4,top,58,font,ACCENT);
+            lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_RIGHT,0);
+            angle_values[i]=theme_text(angle_panel,"",x+69,top,82,font,TEXT);
+            lv_obj_set_style_text_align(angle_values[i],LV_TEXT_ALIGN_LEFT,0);
+        }
+    }
+    const float degrees[]={hand->pitch,hand->yaw,hand->roll};
+    for(int i=0;i<3;i++) {
+        char text[20]="--";
+        if(hand->angles_valid) {
+            float d=degrees[i];
+            snprintf(text,sizeof(text),"%.1f°",d>-0.05f&&d<0.05f?0.f:d);
+        }
+        if(strcmp(text,lv_label_get_text(angle_values[i])))lv_label_set_text(angle_values[i],text);
+    }
+    lv_obj_set_hidden(angle_panel,false);
+}
+
 void ui_show(enum ui_page next,int feature)
 {
     if(!KY50_ENABLE_FACE&&next==UI_FACE_IR_CALIBRATE)next=UI_FACTORY;
     if(!KY50_BIOMETRICS&&next==UI_PARAMETERS)next=UI_ADVANCED;
     user_ui_before_page(next);
+    wlan_ui_leave();
     if(toast_timer) { lv_timer_delete(toast_timer);toast_timer=NULL; }
+    if(next==UI_HOME) last_activity=ui_monotonic_ms();
+    link_icon=date_label=NULL;
+    angle_panel=NULL;
+    license_panel=license_title=license_button=license_caption=NULL;
     link_label=clock_label=camera_label=input_label=toast=touch_label=factory_label=source_label=NULL;
     rtsp_button=rtsp_title=NULL;
     calibration_label=calibration_progress=NULL;calibration_text[0]=0;calibration_count=-1;
     memset(light_buttons,0,sizeof(light_buttons));
     memset(light_titles,0,sizeof(light_titles));
     memset(light_labels,0,sizeof(light_labels));
+    memset(io_fields,0,sizeof(io_fields));
+    if(page==UI_FACTORY && next!=page)
+        snprintf(factory_text,sizeof(factory_text),"请选择测试项目");
     recognition_label=parameter_message=parameter_save=NULL;
     lv_obj_remove_event_cb(root,next_color);
-    lv_obj_clean(root); page=next; last_time[0]=0; link_state=-2;camera_state=-1;
+    lv_obj_clean(root);page=next;last_second=(time_t)-1;link_state=-2;camera_state=-1;
+    lv_obj_set_clickable(root,false);
+    int video=page==UI_HOME||page==UI_CAMERA_PREVIEW||page==UI_FACE_IR_CALIBRATE||page==UI_PALM_ENROLL;
     lv_obj_set_style_bg_color(root,lv_color_hex(BG),0);
-    lv_obj_set_style_bg_opa(root,page==UI_HOME||page==UI_CAMERA_PREVIEW||page==UI_FACE_IR_CALIBRATE?0:225,0);
+    lv_obj_set_style_bg_opa(root,video?0:255,0);
+    if(page==UI_BOOT) {boot_page();printf("UI boot\n");return;}
+    if(page==UI_STANDBY) {
+        standby_page();ui_update(last_eth,last_clock,last_cam);
+        printf("UI standby idle_ms=%llu\n",(unsigned long long)(ui_monotonic_ms()-last_activity));return;
+    }
     if(page==UI_SCREEN_TEST) {
         lv_obj_set_style_bg_opa(root,255,0);
         lv_obj_set_style_bg_color(root,lv_color_hex(test_colors[screen_color]),0);
@@ -364,115 +1005,123 @@ void ui_show(enum ui_page next,int feature)
         printf("UI page=%d solid_color=%u\n",page,screen_color);return;
     }
     if(page==UI_CAMERA_PREVIEW) {
-        lv_obj_t *bar=box(root,0,0,480,70,BG,170,0);
-        lv_obj_t *back=button(bar,12,8,64,54,nav,UI_FACTORY);
-        label(back,LV_SYMBOL_LEFT,0,14,64,&lv_font_montserrat_24,TEXT);
-        source_label=label(bar,"",92,22,360,&ky50_font_24,TEXT);
+        lv_obj_t *bar=theme_box(root,0,0,480,70,BG,170,0);
+        lv_obj_t *back=theme_button(bar,12,8,64,54,nav,UI_FACTORY);
+        theme_clear_button(back);theme_icon(back,&art_back,32,27,TEXT);
+        source_label=theme_text(bar,"",92,22,360,&ky50_font_24,TEXT);
         lv_label_set_text_fmt(source_label,"当前显示：%s",source_name);
-        camera_label=label(root,"等待摄像头",40,390,400,&ky50_font_24,TEXT);
+        camera_label=theme_text(root,"等待摄像头",40,390,400,&ky50_font_24,TEXT);
         return;
     }
     if(page==UI_FACE_IR_CALIBRATE) {
-        lv_obj_t *bar=box(root,0,0,480,130,BG,220,0);
-        lv_obj_t *back=button(bar,12,10,64,54,nav,UI_FACTORY);
-        label(back,LV_SYMBOL_LEFT,0,14,64,&lv_font_montserrat_24,TEXT);
-        label(bar,"人脸双摄对齐",92,23,360,&ky50_font_24,TEXT);
-        label(bar,"请保持一人在画面中，正对摄像头",24,84,432,&ky50_font_20,TEXT);
-        lv_obj_t *bottom=box(root,0,626,480,228,BG,220,0);
-        calibration_progress=label(bottom,"",24,16,432,&ky50_font_24,ACCENT);
-        calibration_label=label(bottom,"",24,65,432,&ky50_font_20,TEXT);
-        label(bottom,"保持常用距离，缓慢小幅移动\n完成后返回，参数自动保存",24,151,432,&ky50_font_20,MUTED);
+        lv_obj_t *bar=theme_box(root,0,0,480,130,BG,220,0);
+        lv_obj_t *back=theme_button(bar,12,10,64,54,nav,UI_FACTORY);
+        theme_clear_button(back);theme_icon(back,&art_back,32,27,TEXT);
+        theme_text(bar,"人脸双摄对齐",92,23,360,&ky50_font_24,TEXT);
+        theme_text(bar,"请保持一人在画面中，正对摄像头",24,84,432,&ky50_font_20,TEXT);
+        lv_obj_t *bottom=theme_box(root,0,626,480,228,BG,220,0);
+        calibration_progress=theme_text(bottom,"",24,16,432,&ky50_font_24,ACCENT);
+        calibration_label=theme_text(bottom,"",24,65,432,&ky50_font_20,TEXT);
+        theme_text(bottom,"保持常用距离，缓慢小幅移动\n完成后返回，参数自动保存",24,151,432,&ky50_font_20,MUTED);
         return;
     }
+    if(!video)theme_gradient(theme_box(root,0,0,480,854,0x132946,255,0),BG,255,255);
     topbar();
+    ui_update(last_eth,last_clock,last_cam);
     if(user_ui_build(root,page)) {printf("UI page=%d users\n",page);return;}
     if(page==UI_HOME) {
-        camera_label=label(root,"等待摄像头",60,395,360,&ky50_font_24,TEXT);
-        recognition_label=label(root,"",24,116,432,&ky50_font_24,0x36ff70);
+        camera_label=theme_text(root,"等待摄像头",60,395,360,&ky50_font_24,TEXT);
+        recognition_label=theme_text(root,"",24,116,432,&ky50_font_24,0x36ff70);
         lv_obj_set_style_bg_color(recognition_label,lv_color_hex(BG),0);
         lv_obj_set_style_bg_opa(recognition_label,190,0);
         lv_obj_set_style_pad_all(recognition_label,8,0);
         lv_obj_set_hidden(recognition_label,true);
-        lv_obj_t *b=box(root,0,694,480,160,BG,185,0);
-        clock_label=label(b,"",12,12,456,&ky50_font_24,TEXT);
-        const char *s[]={LV_SYMBOL_KEYBOARD,LV_SYMBOL_BELL,LV_SYMBOL_LIST};
-        const char *t[]={"键盘","门铃","菜单"};
+        show_license();
+        const lv_image_dsc_t *glyphs[]={&art_keypad,&art_bell,&art_menu};
+        const char *captions[]={"密码","门铃","菜单"};
         for(int i=0;i<3;i++) {
-            lv_obj_t *bt=button(b,24+i*148,58,136,84,i==1?bell:nav,i==0?UI_INPUT:UI_MENU);
-            label(bt,s[i],0,9,136,&lv_font_montserrat_32,ACCENT);
-            label(bt,t[i],0,48,136,&ky50_font_20,TEXT);
+            lv_obj_t *bt=theme_button(root,12+i*184,754,88,88,i==1?bell:nav,i==0?UI_INPUT:UI_MENU);
+            theme_clear_button(bt);
+            theme_icon(bt,glyphs[i],44,28,TEXT);
+            theme_text(bt,captions[i],0,50,88,&art_small,TEXT);
         }
     } else if(page==UI_MENU) {
         heading("功能菜单",UI_HOME);
         for(int i=0;i<8;i++) {
-            lv_obj_t *bt=button(root,24+(i%2)*224,172+(i/2)*158,208,140,nav,100+i);
-            label(bt,icons[i],0,26,208,&lv_font_montserrat_40,ACCENT);
-            label(bt,names[i],0,86,208,&ky50_font_24,TEXT);
+            lv_obj_t *bt=theme_button(root,21+(i%2)*226,163+(i/2)*170,212,155,nav,100+i);
+            theme_icon(bt,icons[i],105,54,ACCENT);
+            lv_obj_t *caption=theme_text(bt,names[i],0,92,210,&ky50_font_24,TEXT);
+            lv_obj_set_style_text_letter_space(caption,1,0);
         }
     } else if(page==UI_INPUT) {
-        heading("数字输入",UI_HOME); input[0]=0;
-        lv_obj_t *field=box(root,24,175,432,126,CARD,255,16);
-        input_label=label(field,"请输入数字",16,24,400,&ky50_font_24,TEXT);
-        lv_label_set_long_mode(input_label,LV_LABEL_LONG_WRAP);
+        heading("数字输入",UI_HOME);input[0]=0;
+        input_label=theme_text(root,"请输入数字",26,206,428,&ky50_font_24,MUTED);
+        theme_box(root,26,296,428,1,LINE,255,0);
         const char *keys[]={"1","2","3","4","5","6","7","8","9","清空","0","删除"};
         for(int i=0;i<12;i++) {
             int v=i<9?i+1:i==9?10:i==10?0:11;
-            lv_obj_t *bt=button(root,24+(i%3)*148,330+(i/3)*119,136,103,key,v);
-            label(bt,keys[i],0,32,136,i<9||i==10?&lv_font_montserrat_32:&ky50_font_24,TEXT);
+            lv_obj_t *bt=theme_button(root,25+(i%3)*147,331+(i/3)*125,136,112,key,v);
+            theme_key(bt,keys[i],i==11);
         }
     } else if(page==UI_ADVANCED) {
         heading("高级设置",UI_MENU);
-        lv_obj_t *bt=button(root,24,180,432,112,nav,UI_FACTORY);
-        label(bt,LV_SYMBOL_SETTINGS,14,34,70,&lv_font_montserrat_32,ACCENT);
-        label(bt,"工厂测试",84,35,320,&ky50_font_24,TEXT);
-        if(!KY50_BIOMETRICS)return;
-        bt=button(root,24,312,432,112,nav,UI_PARAMETERS);
-        label(bt,LV_SYMBOL_EDIT,14,34,70,&lv_font_montserrat_32,ACCENT);
-        label(bt,"参数设置",84,35,320,&ky50_font_24,TEXT);
+        for(int i=0;i<(KY50_BIOMETRICS?2:1);i++) {
+            lv_obj_t *bt=theme_button(root,22,176+i*130,436,112,nav,i?UI_PARAMETERS:UI_FACTORY);
+            theme_icon(bt,i?&art_tune:&art_tile_settings,53,55,ACCENT);
+            lv_obj_t *t=theme_text(bt,i?"参数设置":"工厂测试",101,38,258,&ky50_font_24,TEXT);
+            lv_obj_set_style_text_align(t,LV_TEXT_ALIGN_LEFT,0);
+            theme_icon(bt,&art_arrow,397,55,MUTED);
+        }
     } else if(page==UI_PARAMETERS) {
         parameters_page();
     } else if(page==UI_FACTORY) {
-        heading("工厂测试",UI_ADVANCED);
-        source_label=label(root,"",24,153,220,&ky50_font_20,ACCENT);
-        rtsp_button=button(root,254,142,202,42,factory_action,14);
-        rtsp_title=label(rtsp_button,"",12,5,178,&ky50_font_20,TEXT);
-        ui_factory_rtsp(rtsp_state);
-        lv_label_set_text_fmt(source_label,"当前显示：%s",source_name);
-        factory_label=label(root,factory_text,24,187,432,&ky50_font_20,TEXT);
-        static const char *titles[]={"屏幕测试模式","RGB显示","IR显示","DVP显示",
-            "继电器测试","门铃测试","韦根测试","开启白光灯","开启红外灯",
-            "Speaker测试","MIC测试","IC测试","ID测试","人脸双摄对齐"};
-        static const char *symbols[]={LV_SYMBOL_IMAGE,LV_SYMBOL_VIDEO,LV_SYMBOL_VIDEO,
-            LV_SYMBOL_VIDEO,LV_SYMBOL_POWER,LV_SYMBOL_BELL,LV_SYMBOL_SHUFFLE,
-            LV_SYMBOL_CHARGE,LV_SYMBOL_CHARGE,LV_SYMBOL_AUDIO,LV_SYMBOL_AUDIO,
-            LV_SYMBOL_SD_CARD,LV_SYMBOL_SD_CARD,LV_SYMBOL_REFRESH};
-        for(int i=0;i<(KY50_ENABLE_FACE?14:13);i++) {
-            lv_obj_t *bt=button(root,24+(i%2)*224,231+(i/2)*85,208,76,factory_action,i);
-            int placeholder=i==5||i==6||(i>=10&&i<=12);
-            int light=i==7||i==8;
-            label(bt,symbols[i],8,24,34,&lv_font_montserrat_20,placeholder?MUTED:ACCENT);
-            lv_obj_t *title=label(bt,titles[i],43,placeholder||light?8:22,159,&ky50_font_20,placeholder?MUTED:TEXT);
-            if(light) {
-                int index=i-7;
-                light_buttons[index]=bt;light_titles[index]=title;
-                light_labels[index]=label(bt,"",43,40,159,&ky50_font_20,MUTED);
-            }
-            if(placeholder) label(bt,"未实现",43,40,159,&ky50_font_20,MUTED);
-        }
-        ui_factory_lights(light_states[0],light_states[1]);
+        factory_page();
+    } else if(page==UI_RTC_TEST) {
+        rtc_test_page();
+    } else if(page==UI_WIEGAND_TEST) {
+        wiegand_test_page();
+    } else if(page==UI_RS485 || page==UI_RS232 || page==UI_UART1 || page==UI_USB_HOST) {
+        heading("",UI_FACTORY);
+        ports_page(root,page,io_action);
+    } else if(page==UI_SPEAKER) {
+        speaker_page();
+    } else if(page==UI_MIC) {
+        mic_page();
+    } else if(page==UI_TAMPER) {
+        tamper_page();
+    } else if(page==UI_WIFI) {
+        wifi_page();
+    } else if(page==UI_ETH) {
+        eth_ui_open(root);
+    } else if(page==UI_WLAN) {
+        wlan_ui_open(root);
+    } else if(page==UI_FEATURE && feature==6) {
+        heading(names[feature],UI_MENU);
+        lv_obj_t *bt=theme_button(root,22,176,436,112,nav,UI_ETH);
+        theme_icon(bt,&art_tile_network,53,55,ACCENT);
+        lv_obj_t *caption=theme_text(bt,"ETH 设置",101,38,258,&ky50_font_24,TEXT);
+        lv_obj_set_style_text_align(caption,LV_TEXT_ALIGN_LEFT,0);
+        theme_icon(bt,&art_arrow,397,55,MUTED);
+        bt=theme_button(root,22,306,436,112,nav,UI_WLAN);
+        wlan_icon(bt,53,55,ACCENT);
+        caption=theme_text(bt,"Wi-Fi 连接",101,38,258,&ky50_font_24,TEXT);
+        lv_obj_set_style_text_align(caption,LV_TEXT_ALIGN_LEFT,0);
+        theme_icon(bt,&art_arrow,397,55,MUTED);
     } else if(page==UI_FEATURE) {
         if(feature<0||feature>7) feature=0;
         heading(names[feature],UI_MENU);
-        label(root,icons[feature],0,304,480,&lv_font_montserrat_40,ACCENT);
-        label(root,"功能建设中",40,380,400,&ky50_font_24,TEXT);
-        lv_obj_t *bt=button(root,120,490,240,64,nav,UI_MENU);
-        label(bt,"返回菜单",0,16,240,&ky50_font_24,TEXT);
+        theme_icon(root,icons[feature],240,322,ACCENT);
+        theme_text(root,"功能建设中",40,380,400,&ky50_font_24,TEXT);
+        lv_obj_t *bt=theme_button(root,120,490,240,64,nav,UI_MENU);
+        theme_primary(bt);
+        theme_text(bt,"返回菜单",0,16,240,&ky50_font_24,TEXT);
     } else {
         heading("触控测试",UI_HOME);
-        touch_label=label(root,"请点击四角和中心",20,390,440,&ky50_font_24,TEXT);
+        touch_label=theme_text(root,"请点击四角和中心",20,390,440,&ky50_font_24,TEXT);
         const int x[]={24,432,24,432,228},y[]={166,166,800,800,460};
-        for(int i=0;i<5;i++) box(root,x[i],y[i],24,24,ACCENT,255,12);
+        for(int i=0;i<5;i++) theme_box(root,x[i],y[i],24,24,ACCENT,255,12);
     }
+    ui_update(last_eth,last_clock,last_cam);
     printf("UI page=%d feature=%d\n",page,feature);
 }
 int ui_init(void)
@@ -489,32 +1138,104 @@ int ui_init(void)
     lv_obj_set_scrollable(root,false);
     pointer=lv_indev_create(); lv_indev_set_type(pointer,LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(pointer,read_pointer);
-    ui_show(UI_HOME,0); return 0;
+    wlan_init();
+    ui_show(UI_BOOT,0); return 0;
 }
 void ui_pointer(int x,int y,int down)
 {
+    if(ignore_touch || page==UI_BOOT || page==UI_STANDBY) {
+        ignore_touch=!!down;
+        if(page==UI_STANDBY && down) {
+            lv_indev_reset(pointer,NULL);
+            ui_show(UI_HOME,0);
+            printf("UI wake touch\n");
+        }
+        return;
+    }
+    last_activity=ui_monotonic_ms();
     px=x<0?0:x>=480?479:x; py=y<0?0:y>=854?853:y; pressed=!!down;
     if(touch_label) lv_label_set_text_fmt(touch_label,"%s  x=%d y=%d",down?"按下":"抬起",px,py);
     /* Preserve each evdev SYN_REPORT, even when DOWN and UP arrive together. */
     lv_indev_read(pointer);
 }
+void ui_cancel_pointer(void)
+{
+    pressed=ignore_touch=0;
+    lv_indev_reset(pointer,NULL);
+}
+void ui_activity(enum ui_activity reason)
+{
+    static const char *const names[]={"face","hand","ID","IC"};
+    if(!KY50_BIOMETRICS || (reason==UI_FACE_PRESENT && !KY50_ENABLE_FACE) ||
+       (reason==UI_HAND_PRESENT && !KY50_ENABLE_PALM) ||
+       (unsigned)reason>=sizeof(names)/sizeof(names[0]))return;
+    if(page==UI_STANDBY) {
+        printf("UI wake %s\n",names[reason]);
+        ui_show(UI_HOME,0);
+    }
+    if(page==UI_HOME)last_activity=ui_monotonic_ms();
+}
+
+void ui_idle_tick(uint64_t now)
+{
+    if(page==UI_BOOT) {
+        uint64_t age=now>=boot_start?now-boot_start:0;
+        /* A missing camera must not make the menu inaccessible. */
+        if(last_cam || age>=8000) { ui_show(UI_HOME,0);return; }
+        for(int i=0;i<3;i++) {
+            int phase=(int)((age+1350-i*180)%1350);
+            int opacity=82+173*(675-abs(675-phase))/675;
+            if(lv_obj_get_style_bg_opa(loading[i],0)!=opacity)
+                lv_obj_set_style_bg_opa(loading[i],opacity,0);
+        }
+    } else if(!KY50_ISP_TUNING && page==UI_HOME && !pressed && !ignore_touch && now>=last_activity &&
+              now-last_activity>=60000) {
+        ui_show(UI_STANDBY,0);
+    }
+}
+
+static void update_clock(time_t now)
+{
+    static const char *const days[]={"日","一","二","三","四","五","六"};
+    struct tm t;time_t local=now+8*3600;
+    if(now<1704067200 || !gmtime_r(&local,&t)) {
+        lv_label_set_text(clock_label,page==UI_HOME?"--:--:--":"--:--");
+        lv_label_set_text(date_label,"北京时间待校准");
+        return;
+    }
+    char clock[16],date[80];
+    if(page==UI_HOME) {
+        snprintf(clock,sizeof(clock),"%02d:%02d:%02d",t.tm_hour,t.tm_min,t.tm_sec);
+        snprintf(date,sizeof(date),"%04d年%02d月%02d日  星期%s",t.tm_year+1900,t.tm_mon+1,t.tm_mday,days[t.tm_wday]);
+    } else {
+        snprintf(clock,sizeof(clock),"%02d:%02d",t.tm_hour,t.tm_min);
+        snprintf(date,sizeof(date),"%d月%d日    星期%s",t.tm_mon+1,t.tm_mday,days[t.tm_wday]);
+    }
+    if(strcmp(clock,lv_label_get_text(clock_label)))lv_label_set_text(clock_label,clock);
+    if(strcmp(date,lv_label_get_text(date_label)))lv_label_set_text(date_label,date);
+}
+
 void ui_update(int eth,time_t now,int cam)
 {
-    if(link_label && link_state!=eth) {
-        lv_label_set_text(link_label,eth>0?"网线已连接":eth==0?"网线未连接":"网口不可用");
-        lv_obj_set_style_text_color(link_label,lv_color_hex(eth>0?ACCENT:MUTED),0);link_state=eth;
+    last_eth=eth;last_clock=now;last_cam=cam;
+    if(link_icon && link_state!=eth) {
+        uint32_t color=eth>0?(page==UI_HOME?TEXT:ONLINE):(page==UI_HOME?ERROR_FG:OFFLINE);
+        lv_image_set_src(link_icon,eth>0?&art_lan:&art_lan_off);
+        lv_obj_set_style_image_recolor(link_icon,lv_color_hex(color),0);
+        if(link_label) {
+            lv_label_set_text(link_label,eth>0?"网线已连接":eth==0?"网线未连接":"网口不可用");
+            lv_obj_set_style_text_color(link_label,lv_color_hex(color),0);
+        }
+        link_state=eth;
     }
-    if(clock_label) {
-        char t[96];ui_time_text(now,t,sizeof(t));
-        if(strcmp(t,last_time)) { lv_label_set_text(clock_label,t);strcpy(last_time,t); }
-    }
+    if(clock_label && last_second!=now) {update_clock(now);last_second=now;}
     if(camera_label&&cam!=camera_state) {
         if(cam) lv_obj_set_hidden(camera_label,true);
         else { lv_label_set_text(camera_label,"等待摄像头");lv_obj_set_hidden(camera_label,false); }
         camera_state=cam;
     }
 }
-void ui_process(void) { lv_timer_handler(); }
+void ui_process(void) { eth_ui_tick();wlan_ui_tick();lv_timer_handler(); }
 void ui_access_poll(void)
 {
     if(access_snapshot(&access_view,access_view.revision)) {
@@ -536,6 +1257,8 @@ enum ui_page ui_current_page(void) { return page; }
 const char *ui_input_text(void) { return input; }
 void ui_destroy(void)
 {
+    wlan_ui_leave();
+    wlan_exit();
     user_ui_shutdown();
     lv_deinit(); free(framebuffer);free(drawbuf);framebuffer=drawbuf=NULL;
     toast_timer=NULL;

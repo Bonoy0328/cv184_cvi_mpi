@@ -8,7 +8,7 @@
     "handpose": {
         "input_w": 128,
         "input_h": 128,
-        "model_probability_threshold": 0.76,
+        "model_probability_threshold": 0.78,
         "brightness_threshold_min": 60,
         "brightness_threshold_max": 160,
         "brightness_range_threshold": 75,

@@ -1,0 +1,210 @@
+# KY50 five-inch, K13, SDIO1, 2026-12-21. Filtered SSH output, with section titles.
+# Final NFS artifacts (the two driver builds have the same version and srcversion)
+4e7b529aa443ba1f13bd53ebb8aac650da5729e885d53475a85429db8dca8dfc  8189fs.ko
+18fcf2bde5af9a44503857b2c11142704cbf901344ff94d7a3c969bf28358b27  radio
+386123c707f21211f5f30c7c5b3d2101ce51e1febf9219d7ea9a7476f5cb4c21  ky50_sdprobe.ko
+e69263e7a331624770f93fdb8e145fa226aa771f8ff1953873325ff2597c2892  probe.sh
+version:        v5.15.17-27.1-3-g434ab4d57.20241119
+srcversion:     FFFE18CB816C8F360F33DAA
+alias:          sdio:c*v024CdF179*
+depends:        cfg80211
+vermagic:       5.10.4-tag--g79534ab146b7 preempt mod_unload ARMv7 thumb2 p2v8
+
+# Initial vendor module, hardware CMD5 at 400 kHz. 12 before CMD0, 12 after.
+# 0 keep EN high, 1 clock before EN, 2 CLK gated until 300 ms after EN, 3 EN low before host power-up.
+ky50_seq: mode=0
+ky50_seq: off EN=1 CMD=0 D3210=0000 present=02070000 clkreg=0000
+ky50_seq: powerup EN=1 CMD=1 D3210=1111 present=03f70000 clkreg=0000
+ky50_seq: clock-on EN=1 CMD=1 D3210=1111 present=03f70000 clkreg=f447
+ky50_seq: actual_clock=400000
+ky50_seq: CMD5 after_CMD0=0 timeouts=12 other=0 last_rc=-110
+ky50_seq: CMD0 rc=0
+ky50_seq: CMD5 after_CMD0=1 timeouts=12 other=0 last_rc=-110
+ky50_seq: tested EN=1 CMD=1 D3210=1111 present=03f70000 clkreg=f447
+ky50_seq: restored EN=1 CMD=0 D3210=0000 present=02070000 clkreg=0000
+mode=0 rc=-110
+ky50_seq: mode=1
+ky50_seq: off EN=1 CMD=0 D3210=0000 present=02070000 clkreg=0000
+ky50_seq: powerup EN=1 CMD=1 D3210=1111 present=03f70000 clkreg=0000
+ky50_seq: clock-on EN=1 CMD=1 D3210=1111 present=03f70000 clkreg=f447
+ky50_seq: actual_clock=400000
+ky50_seq: before-enable EN=0 CMD=1 D3210=1111 present=03f70000 clkreg=f447
+ky50_seq: CMD5 after_CMD0=0 timeouts=12 other=0 last_rc=-110
+ky50_seq: CMD0 rc=0
+ky50_seq: CMD5 after_CMD0=1 timeouts=12 other=0 last_rc=-110
+ky50_seq: tested EN=1 CMD=1 D3210=1111 present=03f70000 clkreg=f447
+ky50_seq: restored EN=1 CMD=0 D3210=0000 present=02070000 clkreg=0000
+mode=1 rc=-110
+ky50_seq: mode=2
+ky50_seq: off EN=1 CMD=0 D3210=0000 present=02070000 clkreg=0000
+ky50_seq: powerup EN=1 CMD=1 D3210=1111 present=03f70000 clkreg=0000
+ky50_seq: gated EN=0 CMD=1 D3210=1111 present=03f70000 clkreg=0000
+ky50_seq: gated-enabled EN=1 CMD=1 D3210=1111 present=03f70000 clkreg=0000
+ky50_seq: clock-on EN=1 CMD=1 D3210=1111 present=03f70000 clkreg=f447
+ky50_seq: actual_clock=400000
+ky50_seq: CMD5 after_CMD0=0 timeouts=12 other=0 last_rc=-110
+ky50_seq: CMD0 rc=0
+ky50_seq: CMD5 after_CMD0=1 timeouts=12 other=0 last_rc=-110
+ky50_seq: tested EN=1 CMD=1 D3210=1111 present=03f70000 clkreg=f447
+ky50_seq: restored EN=1 CMD=0 D3210=0000 present=02070000 clkreg=0000
+mode=2 rc=-110
+ky50_seq: mode=3
+ky50_seq: off EN=1 CMD=0 D3210=0000 present=02070000 clkreg=0000
+ky50_seq: powerup EN=0 CMD=1 D3210=1111 present=03f70000 clkreg=0000
+ky50_seq: clock-on EN=0 CMD=1 D3210=1111 present=03f70000 clkreg=f447
+ky50_seq: actual_clock=400000
+ky50_seq: before-enable EN=0 CMD=1 D3210=1111 present=03f70000 clkreg=f447
+ky50_seq: CMD5 after_CMD0=0 timeouts=12 other=0 last_rc=-110
+ky50_seq: CMD0 rc=0
+ky50_seq: CMD5 after_CMD0=1 timeouts=12 other=0 last_rc=-110
+ky50_seq: tested EN=1 CMD=1 D3210=1111 present=03f70000 clkreg=f447
+ky50_seq: restored EN=1 CMD=0 D3210=0000 present=02070000 clkreg=0000
+mode=3 rc=-110
+
+# No 8189fs loaded, mode 2, then GPIO query and driver reload.
+8189fs absent
+ky50_seq: mode=2
+ky50_seq: off EN=1 CMD=0 D3210=0000 present=02070000 clkreg=0000
+ky50_seq: powerup EN=1 CMD=1 D3210=1111 present=03f70000 clkreg=0000
+ky50_seq: gated EN=0 CMD=1 D3210=1111 present=03f70000 clkreg=0000
+ky50_seq: gated-enabled EN=1 CMD=1 D3210=1111 present=03f70000 clkreg=0000
+ky50_seq: clock-on EN=1 CMD=1 D3210=1111 present=03f70000 clkreg=f447
+ky50_seq: actual_clock=400000
+ky50_seq: CMD5 after_CMD0=0 timeouts=12 other=0 last_rc=-110
+ky50_seq: CMD0 rc=0
+ky50_seq: CMD5 after_CMD0=1 timeouts=12 other=0 last_rc=-110
+ky50_seq: tested EN=1 CMD=1 D3210=1111 present=03f70000 clkreg=f447
+ky50_seq: restored EN=1 CMD=0 D3210=0000 present=02070000 clkreg=0000
+factory_wifi_scan rc=-19 count=0 dbm=0 time_ms=2081
+[ 5572.768847] ky50_sdprobe: begin query
+[ 5572.815224] ky50_sdprobe: CMD5 TX OK, no response start in 144 clocks
+[ 5572.844430] ky50_sdprobe: CMD5 TX OK, no response start in 144 clocks
+[ 5572.879047] ky50_sdprobe: CMD5 TX OK, no response start in 144 clocks
+[ 5572.900781] ky50_sdprobe: valid CMD5 replies=0/3
+[ 5572.900821] ky50_sdprobe: query result=-110, released host
+v5.15.17-27.1-3-g434ab4d57.20241119
+factory_wifi_scan rc=-19 count=0 dbm=0 time_ms=2092
+8189fs loaded
+
+# Normal rescan loop with vendor driver. Stop at first visible SDIO device or 45 attempts.
+v5.15.17-27.1-3-g434ab4d57.20241119
+rescans=45
+No SDIO function at mmc0:0001:1
+wlan0 absent
+
+# Rebuilt vendor module. GPIO test, then mode 2 with EN low 8 s, high 1 s before clock.
+8189fs.ko: OK
+radio: OK
+ky50_sdprobe.ko: OK
+probe.sh: OK
+NFS build
+5.10.4-tag--g79534ab146b7
+v5.15.17-27.1-3-g434ab4d57.20241119
+FFFE18CB816C8F360F33DAA
+rtl8189fs
+[ 5867.924616] ky50_sdprobe: begin query
+[ 5867.982851] ky50_sdprobe: CMD5 TX OK, no response start in 144 clocks
+[ 5868.009749] ky50_sdprobe: CMD5 TX OK, no response start in 144 clocks
+[ 5868.040224] ky50_sdprobe: CMD5 TX OK, no response start in 144 clocks
+[ 5868.064171] ky50_sdprobe: valid CMD5 replies=0/3
+[ 5868.064191] ky50_sdprobe: CPU CLK cycles=900 level_mismatches=0
+[ 5868.064235] ky50_sdprobe: query result=-110, released host
+No reliable CMD5 reply.
+ky50_seq: mode=2
+ky50_seq: off EN=1 CMD=0 D3210=0000 present=02070000 clkreg=0000
+ky50_seq: powerup EN=1 CMD=1 D3210=1111 present=03f70000 clkreg=0000
+ky50_seq: gated EN=0 CMD=1 D3210=1111 present=03f70000 clkreg=0000
+ky50_seq: gated-enabled EN=1 CMD=1 D3210=1111 present=03f70000 clkreg=0000
+ky50_seq: clock-on EN=1 CMD=1 D3210=1111 present=03f70000 clkreg=f447
+ky50_seq: actual_clock=400000
+ky50_seq: CMD5 after_CMD0=0 timeouts=12 other=0 last_rc=-110
+ky50_seq: CMD0 rc=0
+ky50_seq: CMD5 after_CMD0=1 timeouts=12 other=0 last_rc=-110
+ky50_seq: tested EN=1 CMD=1 D3210=1111 present=03f70000 clkreg=f447
+ky50_seq: restored EN=1 CMD=0 D3210=0000 present=02070000 clkreg=0000
+
+-110
+factory_wifi_scan rc=-19 count=0 time_ms=2085
+factory_wifi_scan rc=-19 count=0 time_ms=2065
+factory_wifi_scan rc=-19 count=0 time_ms=2083
+ky50_wifi loaded
+cfg80211 loaded
+8189fs loaded
+ky50_sdprobe absent
+v5.15.17-27.1-3-g434ab4d57.20241119
+clock:		0 Hz
+vdd:		0 (invalid)
+bus mode:	2 (push-pull)
+chip select:	0 (don't care)
+power mode:	0 (off)
+bus width:	0 (1 bits)
+timing spec:	0 (legacy)
+signal voltage:	0 (3.30 V)
+driver type:	0 (driver type B)
+No SDIO function at mmc0:0001:1
+wlan0 absent
+eth0
+lo
+phy/EN/DAT3..CLK mux and bias
+0x03000294=0x00010000
+0x030010b0=0x00000003
+0x030010d0=0x00000000
+0x030010d4=0x00000000
+0x030010d8=0x00000000
+0x030010dc=0x00000000
+0x030010e0=0x00000000
+0x030010e4=0x00000000
+0x05027058=0x00000044
+0x0502705c=0x00000044
+0x05027060=0x00000044
+0x05027064=0x00000044
+0x05027068=0x00000044
+0x0502706c=0x00000048
+ gpio-362 (                    |ky50-wlan-en        ) out hi
+
+# Factory scan, before/after mmc0 IRQ count
+0x4380010f
+0x00620000
+ 80:       3510     GIC-0  88 Level     mmc0
+factory_wifi_scan rc=-19 count=0 time_ms=2066
+ 80:       3550     GIC-0  88 Level     mmc0
+ 80:       3550     GIC-0  88 Level     mmc0
+factory_wifi_scan rc=-19 count=0 time_ms=2043
+ 80:       3596     GIC-0  88 Level     mmc0
+ 80:       3596     GIC-0  88 Level     mmc0
+factory_wifi_scan rc=-19 count=0 time_ms=2081
+ 80:       3638     GIC-0  88 Level     mmc0
+
+# Read-only SDHCI register samples during one more scan. Sampling can miss transitions.
+      2 us CLK=0000 CMD0 busy=0 INT=00000 R4=00000000
+factory_wifi_scan rc=-19 count=0
+  94604 us CLK=f447 CMD0 busy=0 INT=00000 R4=00000000
+ 122539 us CLK=0000 CMD0 busy=0 INT=00000 R4=00000000
+ 133634 us CLK=9b87 CMD0 busy=0 INT=00000 R4=00000000
+ 158307 us CLK=0000 CMD0 busy=0 INT=00000 R4=00000000
+ 175095 us CLK=e8c7 CMD0 busy=0 INT=00000 R4=00000000
+ 193190 us CLK=e8c7 CMD5 busy=0 INT=00000 R4=00000000
+ 193197 us CLK=e8c7 CMD5 busy=1 INT=00000 R4=00000000
+ 195385 us CLK=e8c7 CMD5 busy=0 INT=00000 R4=00000000
+ 195392 us CLK=e8c7 CMD5 busy=1 INT=00000 R4=00000000
+ 199491 us CLK=e8c7 CMD5 busy=0 INT=00000 R4=00000000
+ 199495 us CLK=0000 CMD0 busy=0 INT=00000 R4=00000000
+ 216457 us CLK=ffc7 CMD0 busy=0 INT=00000 R4=00000000
+ 234880 us CLK=ffc7 CMD5 busy=1 INT=00000 R4=00000000
+ 235892 us CLK=ffc7 CMD5 busy=0 INT=00000 R4=00000000
+ 235894 us CLK=ffc7 CMD5 busy=1 INT=00000 R4=00000000
+ 237403 us CLK=0000 CMD0 busy=0 INT=00000 R4=00000000
+
+# End of test
+Final status
+v5.15.17-27.1-3-g434ab4d57.20241119
+FFFE18CB816C8F360F33DAA
+eth0
+eth0_carrier=1
+UI pid=179
+ gpio-362 (                    |ky50-wlan-en        ) out hi
+diagnostics unloaded
+debug_mount_cleaned
+	PipeID	ChnID	Enable	FrameRate	IntCnt	RecvPic	LostFrame	VbFail	Width	Height
+	  0	  0	  Y	   31		179972	179972	    0		    0	1920	1080
+	  1	  0	  Y	   31		179994	179994	    0		    0	1920	1080

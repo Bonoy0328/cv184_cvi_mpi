@@ -104,7 +104,15 @@ static int start(int parallel)
     usleep(10000);CHECK(power_down(0));usleep(20000);
     bus=open("/dev/i2c-2",O_RDWR|O_CLOEXEC);if(bus<0) return -1;
     CHECK(ioctl(bus,I2C_SLAVE,0x21));
-    int id=reg_read(0xf0);printf("GC0328 I2C2/0x21 chip_id=%#x expected=0x9d\n",id);
+    /* The first read can NACK after releasing PWDN. Keep the MIPI pipes
+     * running while waiting for the sensor instead of restarting all three. */
+    int id=reg_read(0xf0);
+    for(int attempt=1;id<0 && attempt<=5;attempt++) {
+        usleep(20000);
+        id=reg_read(0xf0);
+        printf("GC0328 ID retry=%d result=%#x\n",attempt,id);
+    }
+    printf("GC0328 I2C2/0x21 chip_id=%#x expected=0x9d\n",id);
     if(id!=0x9d) return -1;
     for(unsigned i=0;i<sizeof(gc0328_regs)/sizeof(gc0328_regs[0]);i++) {
         /* Keep clock/sync/data outputs off until the VI receiver is ready. */

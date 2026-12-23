@@ -1,6 +1,7 @@
 /* Board-only synthetic input; never captures or saves camera images.
  * Stop the media application first. Uses its exact preview scaling path. */
 #include "media.h"
+#include "fingerprint_image.h"
 #include "ui.h"
 #include "pixels.h"
 #include "cvi_sys.h"
@@ -26,7 +27,7 @@ static int rotation_check(const VIDEO_FRAME_INFO_S *input)
     config.u32BlkSize=COMMON_GetPicBufferSize(512,896,PIXEL_FORMAT_NV21,DATA_BITWIDTH_8,COMPRESS_MODE_NONE,DEFAULT_ALIGN);
     pool=CVI_VB_CreatePool(&config);if(pool==VB_INVALID_POOLID)goto done;
     CHECK(CVI_GDC_AttachVbPool(&channel,pool));attached=1;
-    CHECK(CVI_VPSS_SetChnRotation(0,0,ROTATION_270));
+    CHECK(CVI_VPSS_SetChnRotation(0,0,ROTATION_90));
     double wall=ms(CLOCK_MONOTONIC),cpu=ms(CLOCK_PROCESS_CPUTIME_ID);
     for(int i=0;i<300;i++) {
         VIDEO_FRAME_INFO_S output={0};CHECK(CVI_VPSS_SendFrame(0,input,300));
@@ -42,7 +43,7 @@ static int rotation_check(const VIDEO_FRAME_INFO_S *input)
             if(!y||y==MAP_FAILED)ok=0;
             else {
                 if(CVI_SYS_IonInvalidateCache(v->u64PhyAddr[0],y,v->u32Length[0]))ok=0;
-                const uint8_t expected[]={145,235,82,41};int n=0;
+                const uint8_t expected[]={41,82,235,145};int n=0;
                 for(int yy=100;yy<=700;yy+=600)for(int x=100;x<=380;x+=280) {
                     int value=y[(yy+v->s16OffsetTop)*v->u32Stride[0]+x+v->s16OffsetLeft];
                     if(abs(value-expected[n++])>1)ok=0;
@@ -53,12 +54,54 @@ static int rotation_check(const VIDEO_FRAME_INFO_S *input)
         CHECK(CVI_VPSS_ReleaseChnFrame(0,0,&output));
         if(!ok){fprintf(stderr,"GDC_BAD frame=%d effective=%dx%d\n",i,width,height);goto done;}
     }
-    printf("PASS GDC CCW90 300 frames wall_ms=%.3f cpu_ms=%.3f dedicated_pool=%u\n",(ms(CLOCK_MONOTONIC)-wall)/300,(ms(CLOCK_PROCESS_CPUTIME_ID)-cpu)/300,pool);rc=0;
+    printf("PASS GDC CW90 300 frames wall_ms=%.3f cpu_ms=%.3f dedicated_pool=%u\n",(ms(CLOCK_MONOTONIC)-wall)/300,(ms(CLOCK_PROCESS_CPUTIME_ID)-cpu)/300,pool);rc=0;
 done:
     CVI_VPSS_SetChnRotation(0,0,ROTATION_0);
     if(attached)CVI_GDC_DetachVbPool(&channel);
     if(pool!=VB_INVALID_POOLID)CVI_VB_DestroyPool(pool);
     return rc;
+}
+/* Exercise the parallel preview transitions without a physical fingerprint
+ * sensor. YUYV quadrants have distinct luma and neutral chroma. */
+static int switch_check(const VIDEO_FRAME_INFO_S *mipi,uint8_t *rgb)
+{
+    int rc=1;
+    VB_BLK block=CVI_VB_GetBlock(VB_INVALID_POOLID,640*480*2);
+    if(block==VB_INVALID_HANDLE)return 1;
+    VIDEO_FRAME_INFO_S dvp={.u32PoolId=CVI_VB_Handle2PoolId(block)};
+    VIDEO_FRAME_S *v=&dvp.stVFrame;
+    v->u32Width=640;v->u32Height=480;v->enPixelFormat=PIXEL_FORMAT_YUYV;
+    v->u32Stride[0]=1280;v->u32Length[0]=640*480*2;v->u64PhyAddr[0]=CVI_VB_Handle2PhysAddr(block);
+    uint8_t *src=CVI_SYS_MmapCache(v->u64PhyAddr[0],v->u32Length[0]);
+    uint8_t *alg=malloc(540*960*3/2);
+    if(!src||src==MAP_FAILED||!alg)goto done;
+    for(int y=0;y<480;y++)for(int x=0;x<640;x++) {
+        int pos=y*1280+x*2;
+        src[pos]=40+50*((y>=240)*2+(x>=320));src[pos+1]=128;
+    }
+    CHECK(CVI_SYS_IonFlushCache(v->u64PhyAddr[0],src,v->u32Length[0]));
+    CHECK(media_scale_start_mode(CAMERA_RGB,1));
+    for(int step=0;step<21;step++) {
+        int finger=step&1;
+        if(step)CHECK(media_scale_select_preview(finger?CAMERA_DVP:CAMERA_RGB));
+        for(int n=0;n<4;n++) {
+            CHECK(media_scale_frame(finger?&dvp:mipi,rgb,NULL,0));
+            if(finger&&(abs(rgb[(100*UI_WIDTH+100)*3]-86)>3||abs(rgb[(700*UI_WIDTH+380)*3]-144)>3))goto done;
+            if(!finger&&rgb[(100*UI_WIDTH+100)*3+2]<250)goto done;
+            CHECK(media_ir_half_frame(mipi,alg));
+            if(alg[100*540+100]!=41)goto done;
+            CHECK(media_rgb_half_frame(mipi,alg));
+            if(alg[100*540+100]!=41||alg[540*960+50*540+100]!=240)goto done;
+            CHECK(media_fingerprint_frame(&dvp,alg));
+            if(abs(alg[100*480+100]-90)>1||abs(alg[500*480+380]-140)>1)goto done;
+        }
+    }
+    puts("PASS 20 parallel preview switches, 84 RGB/IR CW90 + fingerprint CCW90 sets");
+    rc=0;
+done:
+    media_scale_stop();
+    if(src&&src!=MAP_FAILED)CVI_SYS_Munmap(src,v->u32Length[0]);
+    CVI_VB_ReleaseBlock(block);free(alg);return rc;
 }
 int main(int argc,char **argv)
 {
@@ -71,7 +114,7 @@ int main(int argc,char **argv)
     VI_VPSS_MODE_S mode={0};for(int i=0;i<VI_MAX_PIPE_NUM;i++)mode.aenMode[i]=VI_OFFLINE_VPSS_OFFLINE;
     CHECK(CVI_SYS_SetVIVPSSMode(&mode));
     VB_CONFIG_S config={.u32MaxPoolCnt=1};
-    config.astCommPool[0]=(VB_POOL_CONFIG_S){.u32BlkSize=calc.u32VBSize,.u32BlkCnt=1,.enRemapMode=VB_REMAP_MODE_CACHED};
+    config.astCommPool[0]=(VB_POOL_CONFIG_S){.u32BlkSize=calc.u32VBSize,.u32BlkCnt=2,.enRemapMode=VB_REMAP_MODE_CACHED};
     CHECK(CVI_VB_SetConfig(&config));CHECK(CVI_VB_Init());vb=1;
     block=CVI_VB_GetBlock(VB_INVALID_POOLID,calc.u32VBSize);if(block==VB_INVALID_HANDLE||!rgb)goto done;
     VIDEO_FRAME_INFO_S frame={.u32PoolId=CVI_VB_Handle2PoolId(block)};
@@ -88,6 +131,7 @@ int main(int argc,char **argv)
     uint8_t *uv=input+(v->u64PhyAddr[1]-v->u64PhyAddr[0]);
     for(unsigned y=0;y<540;y++)for(unsigned x=0;x<1920;x+=2){unsigned q=(y>=270)*2+(x>=960);uv[y*v->u32Stride[1]+x]=yuv[q][1];uv[y*v->u32Stride[1]+x+1]=yuv[q][2];}
     CHECK(CVI_SYS_IonFlushCache(v->u64PhyAddr[0],input,calc.u32VBSize));
+    if(argc==2&&!strcmp(argv[1],"--switch")) {rc=switch_check(&frame,rgb);goto done;}
     if(argc==2&&!strcmp(argv[1],"--rotation")) {
         scaled=1;CHECK(media_scale_start(CAMERA_IR));
         rc=rotation_check(&frame);goto done;
@@ -105,7 +149,7 @@ int main(int argc,char **argv)
         for(int i=0;i<iterations;i++) {
             CHECK(media_scale_frame(&frame,rgb,NULL,0));
             if(hardware)for(int y=0;y<UI_HEIGHT;y+=8)for(int x=0;x<UI_WIDTH;x+=8) {
-                if(abs(x-241)<4||abs(y-428)<4)continue;
+                if(abs(x-239)<4||abs(y-426)<4)continue;
                 for(int c=0;c<3;c++)if(abs((int)rgb[(y*UI_WIDTH+x)*3+c]-reference[(y*UI_WIDTH+x)*3+c])>3) {
                     fprintf(stderr,"CSC_FRAME_BAD frame=%d x=%d y=%d c=%d old=%d new=%d\n",i,x,y,c,reference[(y*UI_WIDTH+x)*3+c],rgb[(y*UI_WIDTH+x)*3+c]);goto done;
                 }
@@ -116,7 +160,7 @@ int main(int argc,char **argv)
             CHECK(CVI_VPSS_GetChnAttr(2,0,&attr));if(attr.enPixelFormat!=PIXEL_FORMAT_RGB_888)goto done;
             int errors=0;
             for(int y=0;y<UI_HEIGHT;y++)for(int x=0;x<UI_WIDTH;x++) {
-                if(abs(x-241)<4||abs(y-428)<4)continue;
+                if(abs(x-239)<4||abs(y-426)<4)continue;
                 for(int c=0;c<3;c++)if(abs((int)rgb[(y*UI_WIDTH+x)*3+c]-reference[(y*UI_WIDTH+x)*3+c])>3)++errors;
             }
             printf("CSC_SPATIAL errors=%d\n",errors);if(errors)goto done;
@@ -136,10 +180,22 @@ int main(int argc,char **argv)
         /* Switching RGB/IR preview shares scalers without restarting them. */
         for(int i=0;i<30;i++)CHECK(media_scale_frame(&frame,rgb,NULL,1));
         for(int i=0;i<UI_WIDTH*UI_HEIGHT;i++)if(rgb[3*i]!=rgb[3*i+1]||rgb[3*i]!=rgb[3*i+2])goto done;
-        CHECK(media_scale_frame(&frame,rgb,NULL,0));
+        /* Check against the source quadrants independently of agreement
+         * between the two implementations. Also exercise IR-only preview. */
+        for(unsigned y=100;y<=700;y+=600)for(unsigned x=100;x<=380;x+=280) {
+            const uint8_t *q=yuv[(x<240)*2+(y>=427)];
+            unsigned offset=540*y+x,chroma=540*960+540*(y/2)+x;
+            if(abs(rgb[(y*UI_WIDTH+x)*3]-((298*(q[0]-16)+128)>>8))>1||abs(gray[offset]-q[0])>1||
+               abs(nv12[offset]-q[0])>1||abs(nv12[chroma]-q[2])>1||abs(nv12[chroma+1]-q[1])>1) {
+                fprintf(stderr,"Bad IR/RGB orientation or chroma at %u,%u\n",x,y);goto done;
+            }
+        }
+        HandViewport view={0};
+        CHECK(media_scale_frame(&frame,rgb,&view,0));
+        if(view.crop_x!=4||view.crop_y!=6)goto done;
         int max_error=0;
         for(int y=100;y<=700;y+=600)for(int x=100;x<=380;x+=280) {
-            unsigned quadrant=(x>=240)*2+(y<427);uint8_t ys[8],vus[8],expected[24];
+            unsigned quadrant=(x<240)*2+(y>=427);uint8_t ys[8],vus[8],expected[24];
             memset(ys,yuv[quadrant][0],8);for(int i=0;i<8;i+=2){vus[i]=yuv[quadrant][1];vus[i+1]=yuv[quadrant][2];}
             pixels_nv21(expected,ys,vus,8);
             printf("CSC_COLOR hardware=%d q=%u expected=%u,%u,%u actual=%u,%u,%u\n",hardware,quadrant,
@@ -151,7 +207,7 @@ int main(int argc,char **argv)
         media_scale_stop();scaled=0;
     }
     free(reference);free(nv12);free(ref_nv12);free(gray);free(ref_gray);
-    puts("PASS VPSS preview CSC, RGB channel order, CCW rotation/crop and padded strides");rc=0;
+    puts("PASS VPSS preview CSC, RGB channel order, CW rotation/crop and padded strides");rc=0;
 done:
     if(scaled)media_scale_stop();
     if(input)CVI_SYS_Munmap(input,calc.u32VBSize);

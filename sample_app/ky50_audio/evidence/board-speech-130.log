@@ -1,0 +1,66 @@
+BOARD Linux cvitek 5.10.4-tag--g79534ab146b7 #2 PREEMPT Tue Dec 15 00:59:42 CST 2026 armv7l GNU/Linux
+RUNTIME /tmp/ky50_audio_Wt9FekT3_04
+d8b520295c00410af9568c8b5a003b41fa2253870bd4a9f59d8b51a4df6006e8  ky50_play
+3f70bee14b80e701b9f4ab0c1049c3fe6b5ca62425e17aaa6aff08c81e2bdeb1  ky50_ao.ko
+cac9a9af934fa1f6c95aa1c5ae3b9dbeaa29fdc0232cbbb5f6099577a04819b7  run.sh
+92f37a12c56281a35bfd9beb301650ee10f90f4880ebdc1e49261c3f0693de70  rst_k13.sh
+f18a59ff0fd9e6ec89c554a88810bd7b41038fc6b0d0af07f5ca84be1e764ab6  custom.wav
+ky50_play: OK
+ky50_ao.ko: OK
+run.sh: OK
+rst_k13.sh: OK
+custom.wav: OK
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=163800 duration=3.4125 s filter=speech gain=130% peak=19264
+064b543a856c3789292fa73fbe9f9c004e38b8e4739d252762a8e9188a34d9b1  -
+Uptime before 1574.83 1457.68
+K13 mux=0x00000003 data=0x00010400 direction=0x00010400 input=0x0003F7FC
+AOUTL=0x00000003 AOUTR=0x00000003 C_dir=0x02040000 GPIO_ANA=0x00000000
+ gpio-440 (                    |ky50-lineout-disable) in  lo
+ gpio-495 (                    |ky50-speaker-shutdow) out hi
+          clk_aud3                    0        0        0    28912376          0     0  50000
+       clk_uart4                      0        0        0   200000000          0     0  50000
+          clk_apb_i2s3                0        0        0   300000000          0     0  50000
+dma0 (4330000.dma): number of channels: 8
+ dma0chan0    | 4060000.cv-spinf:rx
+ dma0chan1    | 4060000.cv-spinf:tx
+KY50 play 1/2 volume=32
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=163800 duration=3.4125 s filter=speech gain=130% peak=19264
+Active
+/tmp/ky50_audio_Wt9FekT3_04/ky50_play
+d8b520295c00410af9568c8b5a003b41fa2253870bd4a9f59d8b51a4df6006e8  /proc/904/exe
+K13 mux=0x00000003 data=0x00010400 direction=0x00010400 input=0x0003F7FC
+AOUTL=0x00000000 AOUTR=0x00000000 C_dir=0x00040000 GPIO_ANA=0x00000000
+ gpio-440 (                    |ky50-lineout-disable) in  lo
+ gpio-441 (                    |ky50-ao             ) in  lo
+ gpio-495 (                    |ky50-speaker-shutdow) out lo
+          clk_aud3                    1        1        0    24575520          0     0  50000
+       clk_uart4                      0        0        0   200000000          0     0  50000
+          clk_apb_i2s3                1        1        0   300000000          0     0  50000
+dma0 (4330000.dma): number of channels: 8
+ dma0chan0    | 4060000.cv-spinf:rx
+ dma0chan1    | 4060000.cv-spinf:tx
+ dma0chan2    | 4130000.i2s:tx
+DAC ctrl=0x00000003 gain=0x00FF00FF ANA3=0xF0070007 I2S_EN=0x00000001 req=0x00002DB2 ack=0x00002DC0
+DAC ctrl=0x00000003 gain=0x00FF00FF ANA3=0xC3F80007 I2S_EN=0x00000001 req=0x00003069 ack=0x00003076
+PLAY bytes=655200 elapsed=4.928 s (includes lead/tail silence) rc=0
+KY50 play 2/2 volume=32
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=163800 duration=3.4125 s filter=speech gain=130% peak=19264
+PLAY bytes=655200 elapsed=4.930 s (includes lead/tail silence) rc=0
+Result=0 uptime=1584.96 1467.47
+[ 1575.132334] ky50_ao: I2S3 47999 Hz DAC=0x7070007 gain=32 SPK_EN=0 mux=0/0
+[ 1579.859208] ky50_ao: rc=0 ms=4924 periods=246/246 ack=29546 irq=0x1000 DAC=0xc18f0007 shutdown=1
+[ 1580.145324] ky50_ao: I2S3 47999 Hz DAC=0x38380007 gain=32 SPK_EN=0 mux=0/0
+[ 1584.868773] ky50_ao: rc=0 ms=4920 periods=246/246 ack=29525 irq=0x1000 DAC=0xc33e0007 shutdown=1
+After
+K13 mux=0x00000003 data=0x00010400 direction=0x00010400 input=0x0003F7FC
+AOUTL=0x00000003 AOUTR=0x00000003 C_dir=0x02040000 GPIO_ANA=0x00000000
+ gpio-440 (                    |ky50-lineout-disable) in  lo
+ gpio-495 (                    |ky50-speaker-shutdow) out hi
+          clk_aud3                    0        0        0    28912376          0     0  50000
+       clk_uart4                      0        0        0   200000000          0     0  50000
+          clk_apb_i2s3                0        0        0   300000000          0     0  50000
+dma0 (4330000.dma): number of channels: 8
+ dma0chan0    | 4060000.cv-spinf:rx
+ dma0chan1    | 4060000.cv-spinf:tx
+Module removed
+Temporary NFS unmounted

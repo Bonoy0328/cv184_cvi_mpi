@@ -3,19 +3,43 @@
 #include <stdint.h>
 #include <time.h>
 #include "face_ir_calibration.h"
+#include "device_license.h"
 #define UI_WIDTH 480
 #define UI_HEIGHT 854
 enum ui_page { UI_HOME, UI_MENU, UI_INPUT, UI_FEATURE, UI_TOUCH_TEST,
     UI_ADVANCED, UI_FACTORY, UI_SCREEN_TEST, UI_CAMERA_PREVIEW,
-    UI_USERS, UI_USER_ID, UI_USER_NAME, UI_USER_TYPES, UI_PALM_ENROLL, UI_USERS_MANAGE, UI_PARAMETERS, UI_FACE_IR_CALIBRATE };
+    UI_USERS, UI_USER_ID, UI_USER_NAME, UI_USER_TYPES, UI_PALM_ENROLL, UI_USERS_MANAGE, UI_PARAMETERS, UI_FACE_IR_CALIBRATE,
+    /* Keep existing diagnostic page numbers after removing the old IO page. */
+    UI_BOOT=18, UI_STANDBY, UI_SPEAKER, UI_TTS, UI_ETH, UI_WIFI, UI_WLAN, UI_MIC, UI_TAMPER,
+    UI_RTC_TEST, UI_WIEGAND_TEST, UI_RS485, UI_RS232, UI_UART1, UI_USB_HOST };
 enum ui_action { UI_ACTION_NONE, UI_ACTION_RGB, UI_ACTION_IR, UI_ACTION_DVP,
     UI_ACTION_RELAY, UI_ACTION_BELL, UI_ACTION_SPEAKER,
-    UI_ACTION_WHITE_LIGHT, UI_ACTION_IR_LIGHT, UI_ACTION_FACE_IR_CALIBRATE, UI_ACTION_RTSP };
+    UI_ACTION_WHITE_LIGHT, UI_ACTION_IR_LIGHT, UI_ACTION_FACE_IR_CALIBRATE, UI_ACTION_RTSP, UI_ACTION_IC, UI_ACTION_ID,
+    UI_ACTION_WIFI, UI_ACTION_ETH, UI_ACTION_RTC, UI_ACTION_RTC_SET, UI_ACTION_TIME_SYNC,
+    UI_ACTION_WG26, UI_ACTION_WG34, UI_ACTION_WG_RX, UI_ACTION_AUTHORIZE,
+    UI_ACTION_TTS, UI_ACTION_TTS_STOP, UI_ACTION_WIFI_REPEAT, UI_ACTION_WIFI_STOP,
+    UI_ACTION_MIC_RECORD, UI_ACTION_MIC_STOP, UI_ACTION_MIC_PLAY, UI_ACTION_TAMPER_RESET,
+    UI_ACTION_BAUD, UI_ACTION_SERIAL_CLEAR, UI_ACTION_SERIAL_SEND, UI_ACTION_USB_RESCAN };
+enum tamper_stage { TAMPER_WAIT, TAMPER_RELEASE_FIRST, TAMPER_PRESS, TAMPER_RELEASE,
+    TAMPER_PASSED, TAMPER_BUSY, TAMPER_FAILED };
+void ui_tamper_update(enum tamper_stage stage,int level);
+struct wifi_report;
+void ui_wifi_update(const struct wifi_report *report);
+void ui_license_update(enum license_state state);
+enum io_field { IO_WIFI, IO_ETH, IO_RTC, IO_TX, IO_RX, IO_KEY, IO_DOOR, IO_FIRE, IO_WG_LEVEL, IO_FIELDS };
+void ui_io_result(enum io_field field, const char *text);
 /* All functions run in the UI thread. Snapshot is straight ARGB8888. */
 int ui_init(void);
 void ui_destroy(void);
 void ui_pointer(int x, int y, int pressed);
+void ui_cancel_pointer(void);
+/* UI thread only. A physical event refreshes idle time or dismisses standby. */
+enum ui_activity { UI_FACE_PRESENT, UI_HAND_PRESENT, UI_ID_PRESENT, UI_IC_PRESENT };
+void ui_activity(enum ui_activity reason);
+void ui_idle_tick(uint64_t now);
 void ui_update(int ethernet, time_t now, int camera_ok);
+struct HandOverlay;
+void ui_palm_angles(const struct HandOverlay *hand);
 void ui_process(void);
 void ui_render(void);
 void ui_show(enum ui_page page, int feature);
@@ -28,6 +52,19 @@ int ui_carrier(const char *path);
 uint64_t ui_monotonic_ms(void);
 enum ui_action ui_take_action(void);
 void ui_factory_status(const char *text);
+enum speaker_state { SPK_IDLE, SPK_PLAYING, SPK_DONE, SPK_FAILED };
+int ui_speaker_level(void);
+void ui_speaker_state(enum speaker_state state);
+enum mic_state { MIC_IDLE, MIC_RECORDING, MIC_READY, MIC_PLAYING, MIC_DONE,
+    MIC_SHORT, MIC_FAILED, MIC_PLAY_FAILED, MIC_BUSY };
+void ui_mic_state(enum mic_state state, unsigned duration_ms, unsigned peak);
+int ui_mic_level(void);
+enum tts_status { TTS_IDLE, TTS_SYNTH, TTS_PLAYING, TTS_DONE, TTS_FAILED, TTS_TOO_LONG, TTS_STOPPING };
+void ui_tts_state(enum tts_status state);
+const char *ui_tts_text(void);
+int ui_tts_level(void);
+void ui_tts_request(int stop);
+uint64_t ui_tts_request_ms(void);
 void ui_factory_lights(int white, int infrared);
 /* -1 failed, 0 off, 1 starting, 2 running, 3 stopping. */
 void ui_factory_rtsp(int state);

@@ -1,0 +1,26 @@
+PASS async IR: independent owned NV12, false blocks event, departure cancels IR result, live toggle drains old SDK call
+PASS immediate result: no next frame needed, once per stay, raw palm priority, stale detection, navigation and queued config cancellation
+PASS async: owned input, blocked feature/auth, raw palm priority, departure cancellation, success hold, live config, async AE persistence and recall, clean shutdown
+PASS face/application settings: immediate update, independent persistence, all bounds, restart, invalid config and apply/storage failure rollback
+PASS live independent departure: default five, four-miss/error retention, face seven and palm three after saving
+PASS old-data discard: legacy profiles/events and both SDK databases cleared, partial failure marker survives restart, no reset of new registrations or device parameters
+PASS greeting uses confirmed name even on record failure and clears it for an unnamed match
+PASS rapid reentry: face and palm repeat below 3s after departure, cross-modality has no cooldown, held sessions stay latched, shared confirmation count and cooldown apply live, held sessions never repeat
+PASS strong live: default on, full neutral-UV NV12, IR false blocks success, independent RGB/IR four combinations, restart IR-only, palm/enrollment unaffected, held success, v3 upgrade and v4 validation
+PASS independent IDs: SDK allocation once per session, same ID/different users, different IDs/same user, modality-aware auth/events/delete/cancel/recovery, per-modality full/invalid IDs, safe reuse and raw palm priority
+PASS DVP native YUYV stride, full 640x480 CCW90 and output guards
+PASS fingerprint: schema3 migration, independent SDK ID0, registration, no-finger skip, three-way priority, departure/error, async copy/cancel, relay event and deletion
+PASS greetings: named, missing, whitespace, fallback, mixed, 32 characters
+PASS 15232 readings, reference, mixed text, digits, limits
+PASS recognition audio: ordered snapshots, anonymous, busy, unavailable, cancel, bounded queue
+PASS camera-ready boot, camera timeout, single-line clock
+PASS licence prompt, no auto-submit, wake protection, Ethernet hint, retry and duplicate suppression
+PASS home idle timer, held touch, consumed wake tap, raw face/hand and ID/IC gating
+PASS factory light touch: independent actions, result-driven states, page return, unavailable retry
+PASS RTSP touch: result-driven state, busy suppression, return, stop and failure retry
+PASS palm angle overlay disabled, unchanged home and camera
+PASS removed detection/status overlays: clean home/preview pixels and empty top layer
+PASS parameter touch: advanced route, +/- controls, save/apply, discard, limits, restart restore
+PASS face/departure/relay touch: six pages, shared match count, seven SDK fields, immediate save, independent app.conf and restart restore
+PASS real touch flow: numeric ID, pinyin candidate, upper/lower/digit/delete, optional name, registration progress/return/cancel, two checkboxes and delete
+PASS: alpha, UTC+8 midnight, 8 menu routes, real pointer callbacks, digits/delete/clear, 100 page cycles

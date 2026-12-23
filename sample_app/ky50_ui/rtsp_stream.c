@@ -20,7 +20,7 @@
 #define PACK_LIMIT 64
 static const char *names[]={"rgb","ir","dvp"};
 static void *sessions[CAMERA_SOURCE_COUNT];
-static int created[3],receiving[3],worker_started;
+static int created[3],receiving[3],worker_started,stream_count;
 static struct converter { int created,enabled,started,attached; VB_POOL pool; } converters[3] = {
     {.pool=VB_INVALID_POOLID},{.pool=VB_INVALID_POOLID},{.pool=VB_INVALID_POOLID}};
 static pthread_t worker;
@@ -105,7 +105,7 @@ static void *stream_worker(void *arg)
     if(!access_unit){atomic_store(&stopping,1);return NULL;}
     while(!atomic_load(&stopping)) {
         int got=0;
-        for(int ch=0;ch<3;ch++) {
+        for(int ch=0;ch<stream_count;ch++) {
             if(!atomic_load(&pending[ch]))continue;
             VENC_STREAM_S stream={.pstPack=packs,.u32PackCount=PACK_LIMIT};
             if(CVI_VENC_GetStream(ch,&stream,0))continue;
@@ -145,11 +145,12 @@ int rtsp_stream_start(void)
     /* A peer closing TCP must be handled by the server, not terminate the UI. */
     struct sigaction ignore={.sa_handler=SIG_IGN};sigemptyset(&ignore.sa_mask);
     if(sigaction(SIGPIPE,&ignore,NULL))return -1;
+    stream_count=media_camera_dvp_status()==0?CAMERA_SOURCE_COUNT:CAMERA_DVP;
     atomic_store(&stopping,0);
     memset(network_dropped,0,sizeof(network_dropped));
     memset(last_sent,0,sizeof(last_sent));memset(sent,0,sizeof(sent));memset(dropped,0,sizeof(dropped));
-    for(int i=0;i<3;i++){atomic_store(&encoded[i],0);atomic_store(&last_encoded[i],0);atomic_store(&idr[i],0);atomic_store(&pending[i],0);atomic_store(&clients[i],0);}
-    for(int i=0;i<3;i++) {
+    for(int i=0;i<stream_count;i++){atomic_store(&encoded[i],0);atomic_store(&last_encoded[i],0);atomic_store(&idr[i],0);atomic_store(&pending[i],0);atomic_store(&clients[i],0);}
+    for(int i=0;i<stream_count;i++) {
         CHECK(encoder_start(i));
         RTSP_INFO_S info={.port=RTSP_PORT,.max_conn=3,.timeout=10};
         RTSP_MEDIA_INFO_S media={.id=i,.video_codec=RTSP_VIDEO_H264,.audio_codec=RTSP_AUDIO_BUTT,
@@ -159,17 +160,17 @@ int rtsp_stream_start(void)
         CHECK(RTSP_Create(&sessions[i],&info,&media));
         if(!sessions[i])goto fail;
     }
-    for(int i=0;i<3;i++) { CHECK(converter_start(i)); }
+    for(int i=0;i<stream_count;i++) { CHECK(converter_start(i)); }
     CHECK(pthread_create(&worker,NULL,stream_worker,NULL));worker_started=1;
     started_ms=now_ms();
-    printf("RTSP started port=%d paths=rgb,ir,dvp H264 native orientation, no UI; three concurrent clients\n",RTSP_PORT);
+    printf("RTSP started port=%d paths=rgb,ir%s H264 native orientation, no UI\n",RTSP_PORT,stream_count>CAMERA_DVP?",dvp":"");
     return 0;
 fail:
     rtsp_stream_stop();return -1;
 }
 void rtsp_stream_send(enum camera_source source,const VIDEO_FRAME_INFO_S *frame)
 {
-    if(!worker_started||source<0||source>=CAMERA_SOURCE_COUNT||atomic_load(&stopping))return;
+    if(!worker_started||source<0||(int)source>=stream_count||atomic_load(&stopping))return;
     uint64_t now=now_ms()*STREAM_FPS;
     if(now<last_sent[source]||atomic_load(&pending[source])>=2)return;
     if(atomic_exchange(&idr[source],0))CVI_VENC_RequestIDR(source,CVI_TRUE);
@@ -187,12 +188,12 @@ int rtsp_stream_health(void)
 {
     uint64_t now=now_ms();int ready=1;
     if(!worker_started||atomic_load(&stopping))return -1;
-    for(int i=0;i<3;i++) {
+    for(int i=0;i<stream_count;i++) {
         uint64_t last=atomic_load(&last_encoded[i]);
-        if(!last)ready=0;
+        if(!last&&i!=CAMERA_DVP)ready=0;
         uint64_t since=last?last:started_ms;
         /* Worker may publish a timestamp just after this thread samples now. */
-        if(now>since&&now-since>5000)return -1;
+        if(i!=CAMERA_DVP&&now>since&&now-since>5000)return -1;
     }
     return ready;
 }

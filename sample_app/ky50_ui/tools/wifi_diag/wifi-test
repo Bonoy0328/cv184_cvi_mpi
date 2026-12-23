@@ -1,0 +1,67 @@
+#!/bin/sh
+# Installed only in the KY50 Wi-Fi measurement image. No boot-time pin test.
+set -eu
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+diag=/system/ky50-ui/wifi-diag
+host=/sys/bus/platform/devices/4320000.wifi-sd/mmc_host/mmc0
+cmd=${1:-status}
+
+present() {
+    [ -d /sys/class/net/wlan0 ] && return 0
+    for dev in /sys/bus/sdio/devices/mmc0:*; do
+        [ ! -d "$dev" ] || return 0
+    done
+    return 1
+}
+
+case "$cmd" in
+    status) exec "$diag/probe.sh" status ;;
+    scan|scope|query|meter) ;;
+    *) echo "Usage: wifi-test [status|scan|scope|query|meter]" >&2; exit 2 ;;
+esac
+
+if [ ! -d "$host" ] || [ ! -d /sys/module/ky50_wifi ]; then
+    echo "SDIO1 not ready. Wait for the UI, then run wifi-test status." >&2
+    exit 1
+fi
+lock=/run/ky50-wifi-test.lock
+mkdir "$lock" 2>/dev/null || { echo "Another Wi-Fi test is running." >&2; exit 1; }
+trap 'rmdir "$lock"' EXIT
+trap 'exit 130' HUP INT TERM
+if [ -d /sys/module/ky50_sdprobe ]; then
+    echo "Pin diagnostic already loaded. Check wifi-test status." >&2
+    exit 1
+fi
+if [ "$cmd" = scan ]; then
+    "$diag/radio"
+    exit 0
+fi
+echo "Keep the touchscreen Wi-Fi scan idle during this test."
+if present; then
+    echo "Device already present. Leaving SDIO1 untouched."
+    "$diag/probe.sh" status
+    exit 1
+fi
+case "$cmd" in
+    scope)
+        # Use the normal kernel rescan path, with no GPIO override.
+        n=0
+        while [ "$n" -lt 30 ] && ! present; do
+            n=$((n + 1))
+            echo "SDIO1 rescan $n/30"
+            echo 1 >"$host/rescan"
+            sleep 1
+        done
+        "$diag/probe.sh" status
+        if ! present; then
+            echo "No SDIO device detected." >&2
+            exit 1
+        fi
+        ;;
+    query|meter)
+        # Complete the bounded measurement and its module cleanup on hangup.
+        trap '' HUP INT TERM
+        "$diag/probe.sh" "$cmd"
+        echo "CPU-side $cmd completed. SDIO1 released."
+        ;;
+esac

@@ -87,11 +87,13 @@ static AppUser get_user(UserStore *view,int id)
 {
     AppUser u;assert(!store_get(view,id,&u));return u;
 }
-static uint16_t create_user(const char *employee)
+static uint16_t create_named_user(const char *employee,const char *name)
 {
     AccessCommand c={.type=ACCESS_CREATE};snprintf(c.employee_id,sizeof(c.employee_id),"%s",employee);
+    snprintf(c.name,sizeof(c.name),"%s",name);
     command(c);assert(snap.event==ACCESS_EVENT_CREATED);return snap.selected_id;
 }
+static uint16_t create_user(const char *employee) { return create_named_user(employee,""); }
 static void enroll_face(uint16_t local_id)
 {
     int picks=f_picks;
@@ -240,6 +242,7 @@ static void rapid_reentry_checks(void)
     access_enable_recognition(1);
     frame(0,1);assert(snap.success_sequence==0); /* one sample never succeeds */
     frame(0,1);assert(snap.success_sequence==1);uint64_t last_success=snap.success_ms;
+    assert(!snap.success_name[0]);
     frame(0,1);frame(0,1);assert(snap.success_sequence==1);
     for(int i=0;i<3;i++)frame(0,0);
     frame(0,1);assert(snap.success_sequence==1);
@@ -283,6 +286,22 @@ static void rapid_reentry_checks(void)
     frame(0,1);assert(snap.success_sequence==9&&snap.success_ms-last_success>=3000);
     command((AccessCommand){.type=ACCESS_APP_PARAMETERS,.app_parameters={3,3,1,1,0,0}});
     frame(0,1);assert(snap.success_sequence==9);
+    /* Change the synthetic profile without refreshing the UI list. A failed
+     * attendance insert must not replace the confirmed name with error text. */
+    char path[256];snprintf(path,sizeof(path),"%s/users.sqlite3",dir);
+    UserStore view;assert(!store_open(&view,path));
+    assert(!sqlite3_exec(view.db,"UPDATE users SET name='王五' WHERE employee_id='777';"
+        "CREATE TRIGGER fail_record BEFORE INSERT ON attendance_events "
+        "BEGIN SELECT RAISE(ABORT,'intentional attendance failure'); END",NULL,NULL,NULL));
+    for(int i=0;i<3;i++)frame(0,0);
+    frame(0,1);
+    assert(snap.success_sequence==10 && !strcmp(snap.success_name,"王五"));
+    assert(strstr(snap.recognition,"记录保存失败"));
+    assert(!sqlite3_exec(view.db,"DROP TRIGGER fail_record; UPDATE users SET name='' WHERE employee_id='777'",NULL,NULL,NULL));
+    for(int i=0;i<3;i++)frame(0,0);
+    frame(0,1);assert(snap.success_sequence==11 && !snap.success_name[0]);
+    store_close(&view);
+    puts("PASS greeting uses confirmed name even on record failure and clears it for an unnamed match");
     access_close();clean_dir(dir);
     puts("PASS rapid reentry: face and palm repeat below 3s after departure, cross-modality has no cooldown, held sessions stay latched, shared confirmation count and cooldown apply live, held sessions never repeat");
 }
@@ -346,7 +365,7 @@ int main(void)
     memset(ir,37,sizeof(ir));memset(nv12,89,sizeof(nv12));nv12[540*960]=51;nv12[540*960+1]=203;
     assert(!access_open_biometrics(dir,&palm,&face));
     command((AccessCommand){.type=ACCESS_APP_PARAMETERS,.app_parameters={5,5,5,2,0,0}});
-    assert(create_user("001")==0&&create_user("002")==1&&create_user("003")==2);
+    assert(create_named_user("001","张三")==0&&create_named_user("002","Alice")==1&&create_user("003")==2);
     assert(!h_picks&&!f_picks); /* Creating a profile never reserves a biometric ID. */
     command((AccessCommand){.type=ACCESS_ENROLL,.local_id=1,.modality=CREDENTIAL_FACE});
     assert(snap.registering&&snap.total==1&&f_picks==1);
@@ -380,6 +399,7 @@ int main(void)
     frame(0,1);assert(!snap.success_sequence&&!snap.verified_modalities);
     frame(0,1);assert(face_auth==fa+2&&snap.matched==1);
     assert(snap.success_sequence==1&&snap.success_modality==CREDENTIAL_FACE&&snap.success_relay_seconds==5);
+    assert(!strcmp(snap.success_name,"Alice"));
     assert(snap.verified_modalities==CREDENTIAL_FACE);
     assert(scalar(view.db,"SELECT count(*) FROM attendance_events WHERE method='face' AND local_id=1 AND template_uuid=0 AND employee_id='002'")==1);
     ff=face_feats;frame(0,1);assert(face_feats==ff&&snap.success_sequence==1);
@@ -405,6 +425,7 @@ int main(void)
     ms+=3500; /* Existing event rate limit is independent of departure. */
     fa=face_auth;frame(1,1);frame(1,1);frame(1,1);assert(face_auth==fa);
     assert(snap.success_sequence==sequence+1&&snap.success_modality==CREDENTIAL_PALM&&snap.success_relay_seconds==2);
+    assert(!strcmp(snap.success_name,"张三"));
     assert(snap.verified_modalities&CREDENTIAL_PALM);
     assert(scalar(view.db,"SELECT count(*) FROM attendance_events WHERE method='palm' AND local_id=0 AND template_uuid=0 AND employee_id='001'")==1);
     ha=hand_auth;frame(0,1);frame(0,1);frame(1,1);assert(hand_auth==ha);

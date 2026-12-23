@@ -1,0 +1,100 @@
+KY50 5" ST7102 / CV1842HP, 2026-12-15
+SSH + NFS, boot animation scanout replayed on the board after stopping the UI.
+Only the first block below is a physical cold boot of lcd_reinit.
+original and idlefirst are lcd_reinit replays with the startup flag released.
+idlefirst additionally stopped HS before starting the app.
+keep1..4 replay the U-Boot init table and scanout, with a temporary
+active=1 marker in place of the already released boot driver attribute.
+newwarm starts keep_dsi without the boot frame, using the usual panel reset.
+keep1 touch wake was injected through evdev. Physical display and touch verified separately.
+DCS reads after each test briefly paused HS. A5 is the untouched sentinel.
+No disruptive DCS read on keep4. The two final digests are the NFS application
+running in RAM and the previously flashed executable, respectively.
+
+[cold]
+STARTUP panel=reset splash=1
+STARTUP first_ui_ms=17046 reset_to_backlight_ms=342
+TOUCH /dev/input/event1: KY50 ST7102 Touchscreen
+KY50 biometrics active: fingerprint=1 face=1 palm=1
+STARTUP home_ms=23393 camera=1
+UI standby idle_ms=60010
+da=a5(0) db=a5(0) dc=a5(0) 0a=a5(0) 0c=a5(0) 05=a5(0) 0f=a5(0)
+[original]
+STARTUP panel=reset splash=0
+STARTUP first_ui_ms=353219 reset_to_backlight_ms=339
+TOUCH /dev/input/event1: KY50 ST7102 Touchscreen
+KY50 biometrics active: fingerprint=1 face=1 palm=1
+STARTUP home_ms=354899 camera=1
+da=a5(0) db=a5(0) dc=a5(0) 0a=a5(0) 0c=a5(0) 05=a5(0) 0f=a5(0)
+[idlefirst]
+STARTUP panel=reset splash=0
+STARTUP first_ui_ms=362667 reset_to_backlight_ms=339
+TOUCH /dev/input/event1: KY50 ST7102 Touchscreen
+KY50 biometrics active: fingerprint=1 face=1 palm=1
+STARTUP home_ms=364384 camera=1
+da=a5(0) db=a5(0) dc=a5(0) 0a=a5(0) 0c=a5(0) 05=a5(0) 0f=a5(0)
+[keep1]
+STARTUP panel=keep-dsi splash=1
+STARTUP first_ui_ms=613605 display_start_ms=34
+TOUCH /dev/input/event1: KY50 ST7102 Touchscreen
+KY50 biometrics active: fingerprint=1 face=1 palm=1
+STARTUP home_ms=615298 camera=1
+UI standby idle_ms=60002
+UI wake touch
+da=80(0) db=a0(0) dc=fb(0) 0a=9c(0) 0c=77(0) 05=02(0) 0f=80(0)
+[keep2]
+STARTUP panel=keep-dsi splash=1
+STARTUP first_ui_ms=808473 display_start_ms=33
+TOUCH /dev/input/event1: KY50 ST7102 Touchscreen
+KY50 biometrics active: fingerprint=1 face=1 palm=1
+STARTUP home_ms=810157 camera=1
+da=80(0) db=a0(0) dc=fb(0) 0a=9c(0) 0c=77(0) 05=03(0) 0f=80(0)
+[keep3]
+STARTUP panel=keep-dsi splash=1
+STARTUP first_ui_ms=817129 display_start_ms=33
+TOUCH /dev/input/event1: KY50 ST7102 Touchscreen
+KY50 biometrics active: fingerprint=1 face=1 palm=1
+STARTUP home_ms=818806 camera=1
+da=80(0) db=a0(0) dc=fb(0) 0a=9c(0) 0c=77(0) 05=04(0) 0f=80(0)
+[newwarm]
+STARTUP panel=reset splash=0
+STARTUP first_ui_ms=839948 display_start_ms=339
+TOUCH /dev/input/event1: KY50 ST7102 Touchscreen
+KY50 biometrics active: fingerprint=1 face=1 palm=1
+STARTUP home_ms=841637 camera=1
+da=80(0) db=a0(0) dc=fb(0) 0a=9c(0) 0c=77(0) 05=ff(0) 0f=80(0)
+[keep4]
+STARTUP panel=keep-dsi splash=1
+STARTUP first_ui_ms=848375 display_start_ms=34
+TOUCH /dev/input/event1: KY50 ST7102 Touchscreen
+KY50 biometrics active: fingerprint=1 face=1 palm=1
+STARTUP home_ms=850068 camera=1
+b7cc6c4d142dbe623f36ee1f426f48de743685af3f396b451b26eadf212cf63e  /proc/3241/exe
+8811a43443db4b2e0c9f1bb66343ff0f  /system/ky50-ui/ky50_ui
+
+[physical cold boot, both USB and DC removed]
+Original lcd_reinit flash with one-time bind of the new ELF from /mnt/system.
+No simulated startup status. Running SHA-256 matches the USB rootfs readback.
+Operator verified real preview and touch on the LCD after power-up.
+b7cc6c4d142dbe623f36ee1f426f48de743685af3f396b451b26eadf212cf63e  /proc/182/exe
+STARTUP panel=keep-dsi splash=1
+GPIO 3020000.gpio: offset 7
+GPIO 3022000.gpio: offset 25, 18
+DISPLAY 480x854 RGB888 stride=1472 HS=4/16/8 clock=36563; top=IR bottom=RGB
+STARTUP first_ui_ms=21490 display_start_ms=52
+TOUCH /dev/input/event1: KY50 ST7102 Touchscreen
+KY50 biometrics active: fingerprint=1 face=1 palm=1
+UI page=0 feature=0
+STARTUP home_ms=27823 camera=1
+STATS elapsed=35 capture_fps=19.76 display_fps=19.76 frames=577 page=0 eth=1
+STATS elapsed=40 capture_fps=19.82 display_fps=20.02 frames=677 page=0 eth=1
+STATS elapsed=45 capture_fps=19.07 display_fps=19.27 frames=773 page=0 eth=1
+ 54:       2846     GIC-0  46 Level     disp
+ 54:       2908     GIC-0  46 Level     disp
+UI standby idle_ms=60036
+
+[after test mount and one-time files were removed]
+TEMP_REMOVED
+result=0
+8811a43443db4b2e0c9f1bb66343ff0f  /system/ky50-ui/ky50_ui
+7e99af0a04d4b1541bc58dd98a7b231c  /proc/182/exe

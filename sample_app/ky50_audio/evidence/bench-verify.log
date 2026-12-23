@@ -1,0 +1,19 @@
+SHA256SUMS: OK
+XYZ.wav: OK
+bench.wav: OK
+diagnose.wav: OK
+/tmp/ky50_sound_bj9htW4c_05
+9f0424dfa92848d188431725dd871c09473163264cbb4cfce284476db39c26b8  SHA256SUMS
+custom.wav: OK
+ky50_ao.ko: OK
+ky50_play: OK
+rst_k13.sh: OK
+run.sh: OK
+WAV 48000 Hz mono S16LE -> 48000 Hz stereo frames=1824000 duration=38.0000 s filter=linear gain=100% peak=4096
+96205aa801c9ba62a8e9042ea27483ae886938207be16419b81c8b28d9bfce19  -
+0x3D97FC61
+0x00000003
+0x00000003
+0x00000003
+0x00010400
+0x00010400

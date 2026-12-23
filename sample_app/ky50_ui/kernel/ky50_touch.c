@@ -18,8 +18,28 @@ struct ky50_ts {
 	struct delayed_work work;
 	unsigned int contacts, errors;
 	bool down;
+#ifdef KY50_TOUCH_DIAGNOSTICS
+	unsigned int polls, updates, failures, out_of_range;
+	int last_error;
+#endif
 };
 static struct i2c_client *created_client;
+
+#ifdef KY50_TOUCH_DIAGNOSTICS
+/* Field diagnostic reads counters instead of competing for register 0x10. */
+static ssize_t counters_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	struct ky50_ts *ts = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%u %u %u %u %u %d\n",
+			  READ_ONCE(ts->polls), READ_ONCE(ts->updates),
+			  READ_ONCE(ts->failures), READ_ONCE(ts->errors),
+			  READ_ONCE(ts->out_of_range), READ_ONCE(ts->last_error));
+}
+static DEVICE_ATTR_RO(counters);
+static struct attribute *diagnostic_attrs[] = {&dev_attr_counters.attr, NULL};
+ATTRIBUTE_GROUPS(diagnostic);
+#endif
 
 static int read_regs(struct i2c_client *c, u16 reg, u8 *p, u16 len)
 {
@@ -48,6 +68,15 @@ static void poll_touch(struct work_struct *work)
 	u8 frame[4 + 7 * 10] = {};
 	unsigned int i, n = 0, first_x=0, first_y=0;
 	int rc = read_regs(ts->client, 0x10, frame, 4 + 7 * ts->contacts);
+#ifdef KY50_TOUCH_DIAGNOSTICS
+	ts->polls++;
+	if (rc) {
+		ts->failures++;
+		ts->last_error = rc;
+	} else if (frame[0] & 8) {
+		ts->updates++;
+	}
+#endif
 	if (rc) {
 		if (++ts->errors == 3) { release_points(ts); dev_warn(&ts->client->dev,"touch read errors: %d\n",rc); }
 		goto again;
@@ -60,6 +89,10 @@ static void poll_touch(struct work_struct *work)
 		unsigned int x = ((p[0] & 0x3f) << 8) | p[1];
 		unsigned int y = (p[2] << 8) | p[3];
 		bool valid = (p[0] & 0x80) && x < 480 && y < 854;
+#ifdef KY50_TOUCH_DIAGNOSTICS
+		if ((p[0] & 0x80) && !valid)
+			ts->out_of_range++;
+#endif
 		input_mt_slot(ts->input, i);
 		input_mt_report_slot_state(ts->input, MT_TOOL_FINGER, valid);
 		if (valid) {
@@ -117,7 +150,11 @@ static int ky50_remove(struct i2c_client *client)
 }
 static const struct i2c_device_id ids[] = {{"ky50_tddi",0},{}};
 MODULE_DEVICE_TABLE(i2c,ids);
-static struct i2c_driver driver = {.driver={.name="ky50_tddi"},
+static struct i2c_driver driver = {.driver={.name="ky50_tddi",
+#ifdef KY50_TOUCH_DIAGNOSTICS
+	.dev_groups = diagnostic_groups,
+#endif
+	},
 	.probe=ky50_probe,.remove=ky50_remove,.id_table=ids};
 static int __init ky50_init(void)
 {

@@ -1,0 +1,36 @@
+ACCESS_RELAY sequence=11 modality=1 seconds=5 rc=0 age_ms=55
+ACCESS_TTS sequence=11 level=4 pid=1440
+ACCESS_PRESENT sequence=11 modality=1 age_ms=88 green_hand=0 green_face=1
+TTS first_pcm_ms=284.8 samples=13800
+TTS first_write_ms=323
+TTS segments=1 samples=52800
+TTS producer_ms=479.1 rc=1
+TTS first_dma_ms=487 frames=105600 gap_ms=0 total_ms=2733
+ACCESS_TTS sequence=11 pid=1440 result=done status=0
+ACCESS_RELAY sequence=12 modality=2 seconds=5 rc=0 age_ms=40
+ACCESS_TTS sequence=12 level=4 pid=1444
+ACCESS_PRESENT sequence=12 modality=2 age_ms=70 green_hand=1 green_face=0
+TTS first_pcm_ms=280.2 samples=13800
+TTS first_write_ms=317
+TTS segments=1 samples=52800
+TTS producer_ms=470.5 rc=1
+TTS first_dma_ms=465 frames=105600 gap_ms=0 total_ms=2711
+ACCESS_TTS sequence=12 pid=1444 result=done status=0
+ACCESS_RELAY sequence=13 modality=1 seconds=5 rc=0 age_ms=53
+ACCESS_TTS sequence=13 level=4 pid=1448
+ACCESS_PRESENT sequence=13 modality=1 age_ms=112 green_hand=0 green_face=1
+TTS first_pcm_ms=290.0 samples=13800
+TTS first_write_ms=321
+TTS segments=1 samples=52800
+TTS producer_ms=482.9 rc=1
+TTS first_dma_ms=484 frames=105600 gap_ms=0 total_ms=2730
+ACCESS_TTS sequence=13 pid=1448 result=done status=0
+ACCESS_RELAY sequence=14 modality=2 seconds=5 rc=0 age_ms=77
+ACCESS_TTS sequence=14 level=4 pid=1460
+ACCESS_PRESENT sequence=14 modality=2 age_ms=146 green_hand=1 green_face=0
+TTS first_pcm_ms=310.5 samples=13800
+TTS first_write_ms=373
+TTS segments=1 samples=52800
+TTS producer_ms=524.6 rc=1
+TTS first_dma_ms=541 frames=105600 gap_ms=0 total_ms=2786
+ACCESS_TTS sequence=14 pid=1460 result=done status=0

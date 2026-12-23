@@ -1,0 +1,90 @@
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=123600 duration=2.5750 s filter=clear gain=100% peak=1274
+before A=0x00000194
+stop_status=143
+after A=0x00008194 C24=0x00000000 C25=0x00000000 K13=0x0003F7FC
+FACTORY_SPK level=1 pid=1535
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=123600 duration=2.5750 s filter=clear gain=100% peak=1274
+PLAY bytes=494400 elapsed=4.089 s (includes lead/tail silence) rc=0
+FACTORY_SPK pid=1535 result=done status=0
+FACTORY_SPK level=2 pid=1536
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=123600 duration=2.5750 s filter=clear gain=100% peak=2549
+PLAY bytes=494400 elapsed=4.092 s (includes lead/tail silence) rc=0
+FACTORY_SPK pid=1536 result=done status=0
+FACTORY_SPK level=3 pid=1537
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=123600 duration=2.5750 s filter=clear gain=100% peak=3824
+PLAY bytes=494400 elapsed=4.102 s (includes lead/tail silence) rc=0
+FACTORY_SPK pid=1537 result=done status=0
+FACTORY_SPK level=4 pid=1549
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=123600 duration=2.5750 s filter=clear gain=100% peak=5099
+PLAY bytes=494400 elapsed=4.098 s (includes lead/tail silence) rc=0
+FACTORY_SPK pid=1549 result=done status=0
+FACTORY_SPK level=5 pid=1550
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=123600 duration=2.5750 s filter=clear gain=100% peak=6374
+PLAY bytes=494400 elapsed=4.093 s (includes lead/tail silence) rc=0
+FACTORY_SPK pid=1550 result=done status=0
+FACTORY_SPK level=6 pid=1551
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=123600 duration=2.5750 s filter=clear gain=100% peak=7649
+PLAY bytes=494400 elapsed=4.091 s (includes lead/tail silence) rc=0
+FACTORY_SPK pid=1551 result=done status=0
+FACTORY_SPK level=7 pid=1552
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=123600 duration=2.5750 s filter=clear gain=100% peak=8924
+PLAY bytes=494400 elapsed=4.101 s (includes lead/tail silence) rc=0
+FACTORY_SPK pid=1552 result=done status=0
+FACTORY_SPK level=8 pid=1564
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=123600 duration=2.5750 s filter=clear gain=100% peak=10199
+PLAY bytes=494400 elapsed=4.095 s (includes lead/tail silence) rc=0
+FACTORY_SPK pid=1564 result=done status=0
+level=1
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=123600 duration=2.5750 s filter=clear gain=100% peak=1274
+K13:0x00000003/0x00010400/0x0003F7FC C24:0x00000000 C25:0x00000000 A:0x00008194
+PLAY bytes=494400 elapsed=4.094 s (includes lead/tail silence) rc=0
+rc=0
+K13:0x00000003/0x00010400/0x0003F7FC C24:0x00000000 C25:0x00000000 A:0x00008194
+level=2
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=123600 duration=2.5750 s filter=clear gain=100% peak=2549
+K13:0x00000003/0x00010400/0x0003F7FC C24:0x00000000 C25:0x00000000 A:0x00000194
+PLAY bytes=494400 elapsed=4.091 s (includes lead/tail silence) rc=0
+rc=0
+K13:0x00000003/0x00010400/0x0003F7FC C24:0x00000000 C25:0x00000000 A:0x00008194
+level=3
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=123600 duration=2.5750 s filter=clear gain=100% peak=3824
+K13:0x00000003/0x00010400/0x0003F7FC C24:0x00000000 C25:0x00000000 A:0x00008194
+PLAY bytes=494400 elapsed=4.091 s (includes lead/tail silence) rc=0
+rc=0
+K13:0x00000003/0x00010400/0x0003F7FC C24:0x00000000 C25:0x00000000 A:0x00008194
+level=4
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=123600 duration=2.5750 s filter=clear gain=100% peak=5099
+K13:0x00000003/0x00010400/0x0003F7FC C24:0x00000000 C25:0x00000000 A:0x00008194
+PLAY bytes=494400 elapsed=4.103 s (includes lead/tail silence) rc=0
+rc=0
+K13:0x00000003/0x00010400/0x0003F7FC C24:0x00000000 C25:0x00000000 A:0x00008194
+level=5
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=123600 duration=2.5750 s filter=clear gain=100% peak=6374
+K13:0x00000003/0x00010440/0x0003F7FC C24:0x00000000 C25:0x00000000 A:0x00008194
+PLAY bytes=494400 elapsed=4.100 s (includes lead/tail silence) rc=0
+rc=0
+K13:0x00000003/0x00010400/0x0003F7FC C24:0x00000000 C25:0x00000000 A:0x00008194
+level=6
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=123600 duration=2.5750 s filter=clear gain=100% peak=7649
+K13:0x00000003/0x00010400/0x0003F7FC C24:0x00000000 C25:0x00000000 A:0x00000194
+PLAY bytes=494400 elapsed=4.088 s (includes lead/tail silence) rc=0
+rc=0
+K13:0x00000003/0x00010400/0x0003F7FC C24:0x00000000 C25:0x00000000 A:0x00008194
+level=7
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=123600 duration=2.5750 s filter=clear gain=100% peak=8924
+K13:0x00000003/0x00010400/0x0003F7FC C24:0x00000000 C25:0x00000000 A:0x00008194
+PLAY bytes=494400 elapsed=4.103 s (includes lead/tail silence) rc=0
+rc=0
+K13:0x00000003/0x00010400/0x0003F7FC C24:0x00000000 C25:0x00000000 A:0x00008194
+level=8
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=123600 duration=2.5750 s filter=clear gain=100% peak=10199
+K13:0x00000003/0x00010400/0x0003F7FC C24:0x00000000 C25:0x00000000 A:0x00000194
+PLAY bytes=494400 elapsed=4.113 s (includes lead/tail silence) rc=0
+rc=0
+K13:0x00000003/0x00010400/0x0003F7FC C24:0x00000000 C25:0x00000000 A:0x00008194
+finished
+703612f6f5d397ad824b50f499d79bb0689f69906563a45425789560a04976d4  /proc/1196/exe
+1ab9cf1db1d9f1b5b706a93dded3ea5f6af4a198945f1f7b348a94f33b935c50  ky50_ao.ko
+4ff2a6a3c8f4ca3f90b0f675bd5e713877fda771aacbc110aebb81ededcb5a99  ky50_play
+9c674cdde5401457283da927195948661fb38e95b1665f03d3b9746ccf558bbb  long.wav
+STATS elapsed=260 capture_fps=24.18 display_fps=24.38 frames=6149 page=6 eth=1

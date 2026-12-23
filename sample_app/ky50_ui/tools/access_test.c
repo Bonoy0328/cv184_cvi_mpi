@@ -123,6 +123,10 @@ int main(void)
         quality_status=status;access_frame(image,540,960,&pose,1,1,2010+status);
         assert(pose.status==status&&enroll_calls==0&&recognize_calls==0);
     }
+    feature_result=quality_status=STATUS_INVALID_3D_ANGLE;
+    access_frame(image,540,960,&pose,1,1,2040);access_snapshot(&snapshot,0);
+    assert(snapshot.status==STATUS_INVALID_3D_ANGLE&&!strcmp(snapshot.message,"请将手掌正对摄像头"));
+    assert(snapshot.progress==0&&enroll_calls==0&&recognize_calls==0);
     int before=feature_calls;access_frame(image,540,960,&pose,0,1,2050);assert(feature_calls==before);
     quality_status=STATUS_OK;feature_result=STATUS_FAILED;
     access_frame(image,540,960,&pose,1,1,2060);assert(pose.status==STATUS_FAILED&&enroll_calls==0);

@@ -10,6 +10,9 @@ int media_system_start(void);
 void media_system_stop(void);
 int media_camera_start(enum camera_source source);
 int media_camera_start_mode(enum camera_source source,int all);
+/* On parallel start the MIPI pair is mandatory. A missing DVP selects
+ * RGB instead of DVP. Status is 0 only after a verified pipe2 frame. */
+int media_camera_dvp_status(void);
 int media_camera_get_dvp(VIDEO_FRAME_INFO_S *frame);
 int media_camera_try_get_dvp(VIDEO_FRAME_INFO_S *frame);
 int media_camera_release_dvp(VIDEO_FRAME_INFO_S *frame);
@@ -23,6 +26,7 @@ int media_camera_get_rgb(VIDEO_FRAME_INFO_S *frame);
 int media_camera_release_rgb(VIDEO_FRAME_INFO_S *frame);
 void media_camera_stop(void);
 int media_scale_start(enum camera_source source);
+int media_scale_select_preview(enum camera_source source);
 int media_scale_start_mode(enum camera_source source,int compact);
 int media_scale_frame(const VIDEO_FRAME_INFO_S *input,unsigned char *rgb,HandViewport *view,int monochrome);
 int media_ir_half_frame(const VIDEO_FRAME_INFO_S *input,unsigned char *gray);

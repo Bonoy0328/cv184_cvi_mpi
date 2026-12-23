@@ -1,0 +1,53 @@
+KY50 5 寸 480×854  2026-12-15  192.168.31.84  SSH + NFS
+下列为板端日志节选，首页 page=0，时钟页 page=19。
+ui-v2 的人脸、手掌、IC 和 ID 由现场实测。最后一次经 evdev 在 (410,790) 模拟一次按下和抬起，核对不会误进菜单。
+ui-v1 仅保留先前 GC0328 首次无应答、重试及唤醒记录。
+
+== ui-v2 ==
+e32620cb7cc31172699524d65d055ad7c3e110c19618d6c9d498d4cbf4c42285  /proc/2305/exe
+UI boot
+KY50 biometrics active: fingerprint=1 face=1 palm=1
+GC0328 I2C2/0x21 chip_id=0x9d expected=0x9d
+GC0328 streaming 640x480 YUYV BT601, VS low-valid/HREF high-valid, wiring=swapped, inverse=on
+UI page=0 feature=0
+WAKE_READER ID rc=0
+WAKE_READER IC rc=0
+STATS elapsed=20 capture_fps=20.00 display_fps=20.20 frames=372 page=0 eth=1
+STATS elapsed=60 capture_fps=20.15 display_fps=20.55 frames=1174 page=0 eth=1
+UI standby idle_ms=60031
+STATS elapsed=70 capture_fps=20.99 display_fps=0.00 frames=1383 page=19 eth=1
+STATS elapsed=105 capture_fps=21.00 display_fps=0.20 frames=2123 page=19 eth=1
+UI wake face
+UI page=0 feature=0
+STATS elapsed=165 capture_fps=19.80 display_fps=21.00 frames=3385 page=0 eth=1
+UI standby idle_ms=60005
+STATS elapsed=225 capture_fps=20.40 display_fps=12.80 frames=4593 page=19 eth=1
+UI wake hand
+UI page=0 feature=0
+UI standby idle_ms=60022
+UI wake IC
+UI page=0 feature=0
+STATS elapsed=340 capture_fps=20.96 display_fps=3.39 frames=6962 page=0 eth=1
+UI standby idle_ms=60004
+STATS elapsed=405 capture_fps=20.99 display_fps=0.00 frames=8270 page=19 eth=1
+STATS elapsed=425 capture_fps=20.99 display_fps=0.00 frames=8691 page=19 eth=1
+UI wake ID
+UI page=0 feature=0
+STATS elapsed=480 capture_fps=20.33 display_fps=20.93 frames=9839 page=0 eth=1
+STATS elapsed=525 capture_fps=20.31 display_fps=20.31 frames=10748 page=0 eth=1
+UI standby idle_ms=60013
+UI page=0 feature=0
+UI wake touch
+TOUCH_SUBMIT latency_ms=75 page=0
+TOUCH_SUBMIT latency_ms=46 page=0
+STATS elapsed=535 capture_fps=19.78 display_fps=19.98 frames=10949 page=0 eth=1
+== ui-v1 ==
+GC0328 I2C2/0x21 chip_id=0xffffffff expected=0x9d
+UI standby
+UI wake touch
+GC0328 I2C2/0x21 chip_id=0x9d expected=0x9d
+UI standby
+UI wake ID
+UI standby
+UI wake IC
+UI standby

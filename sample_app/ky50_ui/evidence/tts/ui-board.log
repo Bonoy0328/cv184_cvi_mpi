@@ -1,0 +1,15 @@
+5da44c780100570d4875f022747df19450019455d0c4fffa4aea660a628aadca  ky50_ui
+6cde6b602f339a5088196db7afb5702f41ade1c834683749db3e482810998d3b  tts/ky50_zh
+TTS English samples=14880 gain=5.46 peak=20471
+TTS Mandarin frames=126 pcm=fb3cdaa7
+TTS segments=2 samples=53880
+TTS synthesis_ms=902.0 rc=1
+FACTORY_TTS level=6 pid=3132
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=107760 duration=2.2450 s filter=clear gain=100% peak=7650
+PLAY bytes=431040 elapsed=3.774 s (includes lead/tail silence) rc=0
+FACTORY_TTS pid=3132 result=done status=0
+STATS elapsed=185 capture_fps=24.00 display_fps=24.00 frames=4309 page=21 eth=1
+FACE_STATS source=RGB pipe=1 input=540x960 NV12 frames=1766 hits=0 errors=0
+STATS elapsed=190 capture_fps=24.19 display_fps=23.99 frames=4430 page=21 eth=1
+FACE_STATS source=RGB pipe=1 input=540x960 NV12 frames=1822 hits=0 errors=0
+STATS elapsed=195 capture_fps=24.59 display_fps=24.19 frames=4553 page=21 eth=1

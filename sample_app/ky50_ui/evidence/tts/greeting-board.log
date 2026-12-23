@@ -1,0 +1,90 @@
+ACCESS_RELAY sequence=1 modality=1 seconds=5 rc=0 age_ms=62
+ACCESS_TTS sequence=1 level=4 pid=1354
+ACCESS_PRESENT sequence=1 modality=1 age_ms=140 green_hand=0 green_face=1
+TTS first_pcm_ms=279.5 samples=13800
+TTS first_write_ms=321
+TTS segments=1 samples=52800
+TTS producer_ms=466.2 rc=1
+TTS first_dma_ms=531 frames=105600 gap_ms=120 total_ms=2894
+ACCESS_TTS sequence=1 pid=1354 result=done status=0
+ACCESS_RELAY sequence=2 modality=2 seconds=5 rc=0 age_ms=52
+ACCESS_TTS sequence=2 level=4 pid=1358
+ACCESS_PRESENT sequence=2 modality=2 age_ms=77 green_hand=1 green_face=0
+TTS first_pcm_ms=313.9 samples=13800
+TTS first_write_ms=372
+TTS segments=1 samples=52800
+TTS producer_ms=522.7 rc=1
+TTS first_dma_ms=602 frames=105600 gap_ms=60 total_ms=2903
+ACCESS_TTS sequence=2 pid=1358 result=done status=0
+ACCESS_RELAY sequence=3 modality=1 seconds=5 rc=0 age_ms=51
+ACCESS_TTS sequence=3 level=4 pid=1363
+ACCESS_PRESENT sequence=3 modality=1 age_ms=108 green_hand=0 green_face=1
+TTS first_pcm_ms=292.7 samples=13800
+TTS first_write_ms=328
+TTS segments=1 samples=52800
+TTS producer_ms=491.7 rc=1
+TTS first_dma_ms=551 frames=105600 gap_ms=120 total_ms=2916
+ACCESS_TTS sequence=3 pid=1363 result=done status=0
+ACCESS_RELAY sequence=4 modality=1 seconds=5 rc=0 age_ms=38
+ACCESS_TTS sequence=4 level=4 pid=1367
+ACCESS_PRESENT sequence=4 modality=1 age_ms=74 green_hand=0 green_face=1
+TTS first_pcm_ms=285.3 samples=13800
+TTS first_write_ms=319
+TTS segments=1 samples=52800
+TTS producer_ms=507.5 rc=1
+TTS first_dma_ms=552 frames=105600 gap_ms=100 total_ms=2897
+ACCESS_TTS sequence=4 pid=1367 result=done status=0
+ACCESS_RELAY sequence=5 modality=1 seconds=5 rc=0 age_ms=30
+ACCESS_TTS sequence=5 level=4 pid=1371
+ACCESS_PRESENT sequence=5 modality=1 age_ms=71 green_hand=0 green_face=1
+TTS first_pcm_ms=305.5 samples=13800
+TTS first_write_ms=350
+TTS segments=1 samples=52800
+TTS producer_ms=487.1 rc=1
+TTS first_dma_ms=560 frames=105600 gap_ms=100 total_ms=2903
+ACCESS_TTS sequence=5 pid=1371 result=done status=0
+ACCESS_RELAY sequence=6 modality=1 seconds=5 rc=0 age_ms=68
+ACCESS_TTS sequence=6 level=4 pid=1375
+ACCESS_PRESENT sequence=6 modality=1 age_ms=115 green_hand=0 green_face=1
+TTS first_pcm_ms=258.5 samples=13800
+TTS first_write_ms=303
+TTS segments=1 samples=52800
+TTS producer_ms=453.4 rc=1
+TTS first_dma_ms=536 frames=105600 gap_ms=100 total_ms=2878
+ACCESS_TTS sequence=6 pid=1375 result=done status=0
+ACCESS_RELAY sequence=7 modality=2 seconds=5 rc=0 age_ms=42
+ACCESS_TTS sequence=7 level=4 pid=1391
+ACCESS_PRESENT sequence=7 modality=2 age_ms=50 green_hand=1 green_face=0
+TTS first_pcm_ms=286.4 samples=13800
+TTS first_write_ms=320
+TTS segments=1 samples=52800
+TTS producer_ms=491.1 rc=1
+TTS first_dma_ms=563 frames=105600 gap_ms=300 total_ms=3105
+ACCESS_TTS sequence=7 pid=1391 result=done status=0
+ACCESS_RELAY sequence=8 modality=2 seconds=5 rc=0 age_ms=55
+ACCESS_TTS sequence=8 level=4 pid=1395
+ACCESS_PRESENT sequence=8 modality=2 age_ms=90 green_hand=1 green_face=0
+TTS first_pcm_ms=305.6 samples=13800
+TTS first_write_ms=350
+TTS segments=1 samples=52800
+TTS producer_ms=520.6 rc=1
+ACCESS_RELAY sequence=9 modality=1 seconds=5 rc=0 age_ms=104
+ACCESS_PRESENT sequence=9 modality=1 age_ms=137 green_hand=0 green_face=1
+TTS first_dma_ms=595 frames=105600 gap_ms=220 total_ms=3056
+ACCESS_TTS sequence=8 pid=1395 result=done status=0
+ACCESS_TTS sequence=9 level=4 pid=1399
+TTS first_pcm_ms=298.3 samples=13800
+TTS first_write_ms=1179
+TTS segments=1 samples=52800
+TTS producer_ms=493.2 rc=1
+TTS first_dma_ms=1403 frames=105600 gap_ms=240 total_ms=3890
+ACCESS_TTS sequence=9 pid=1399 result=done status=0
+ACCESS_RELAY sequence=10 modality=2 seconds=5 rc=0 age_ms=79
+ACCESS_TTS sequence=10 level=4 pid=1404
+ACCESS_PRESENT sequence=10 modality=2 age_ms=102 green_hand=1 green_face=0
+TTS first_pcm_ms=281.0 samples=13800
+TTS first_write_ms=321
+TTS segments=1 samples=52800
+TTS producer_ms=483.2 rc=1
+TTS first_dma_ms=573 frames=105600 gap_ms=180 total_ms=2995
+ACCESS_TTS sequence=10 pid=1404 result=done status=0

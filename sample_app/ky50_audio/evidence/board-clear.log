@@ -1,0 +1,24 @@
+SHA256SUMS: OK
+custom.wav: OK
+ky50_ao.ko: OK
+ky50_play: OK
+rst_k13.sh: OK
+run.sh: OK
+/tmp/ky50_sound_bj9htW4c_03
+481df8a97d8d3e377ebbb2c36e48b2ad83ce29bf2c36c749e4d27ab1205b6806  SHA256SUMS
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=163800 duration=3.4125 s filter=clear gain=100% peak=10200
+clear.raw: OK
+b53fe4d51b45d5b42ef0aec7b8173f2099afce5191ff39d5102c0def5d6f7e8d  clear.raw
+KY50 play 1/2 volume=32
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=163800 duration=3.4125 s filter=clear gain=100% peak=10200
+PLAY bytes=655200 elapsed=4.932 s (includes lead/tail silence) rc=0
+KY50 play 2/2 volume=32
+WAV 24000 Hz mono S16LE -> 48000 Hz stereo frames=163800 duration=3.4125 s filter=clear gain=100% peak=10200
+PLAY bytes=655200 elapsed=4.933 s (includes lead/tail silence) rc=0
+[ 2552.625459] ky50_ao: I2S3 47999 Hz DAC=0xe1e10007 gain=32 SPK_EN=0 mux=0/0
+[ 2557.348087] ky50_ao: rc=0 ms=4919 periods=246/246 ack=29520 irq=0x1000 DAC=0x1ff00007 shutdown=1
+[ 2558.001430] ky50_ao: I2S3 47999 Hz DAC=0x8f8f0007 gain=32 SPK_EN=0 mux=0/0
+[ 2562.728411] ky50_ao: rc=0 ms=4923 periods=246/246 ack=29545 irq=0x1000 DAC=0xf070007 shutdown=1
+0x00000003
+0x00000003
+0x00010400
