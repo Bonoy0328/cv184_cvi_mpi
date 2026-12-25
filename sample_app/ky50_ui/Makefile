@@ -57,6 +57,13 @@ PVA_RUNTIME := -L$(BM_LIB) -lbmrt -lbmlib -lstdc++fs -Wl,-rpath,/system/lib -Wl,
 endif
 ifeq ($(KY50_LCD_RST_K13),1)
 CPP_APP += tts_task.cpp
+APP += factory_mic.c mic_anr.c
+SSP_LIB := $(SDK)/cvi_mpi/lib/libcvi_ssp.a
+# The public wrapper is shared by the SDK examples. Use the Linux MPI
+# cvi_comm_aio.h for the configuration, never the RTOS version.
+SSP_INC := $(SDK)/rt-thread/components/cvi_comps/cvi_mpi/include
+build/board/mic_anr.o: CPPFLAGS += -idirafter $(SSP_INC)
+PVA_LINK += $(SSP_LIB)
 TTS_LIBS := -Lbuild/flite/build/arm-linux-musleabihf/lib -lflite_cmu_us_kal16 -lflite_usenglish -lflite_cmulex -lflite -Wl,--wrap=bmrt_launch_data
 PVA_LINK += $(TTS_LIBS)
 endif
@@ -73,9 +80,9 @@ LIBS := -static-libstdc++ -static-libgcc -Wl,-Bstatic -L$(SDK)/cvi_mpi/lib -Lpva
 endif
 APP += design_assets.c ui_theme.c ir_exposure.c app_config.c biometric_worker.c relay_control.c face_ir_calibration.c eth_ui.c eth_config.c
 ifeq ($(TARGET),board)
-APP += eth_client.c wlan_client.c factory_time.c rtc_clock.c factory_mic.c factory_ports.c factory_usb.c
+APP += eth_client.c wlan_client.c factory_time.c rtc_clock.c factory_ports.c factory_usb.c
 endif
-APP += wlan_ui.c factory_font.c ports_ui.c
+APP += wlan_ui.c factory_font.c ports_ui.c upgrade_ui.c
 CPPFLAGS += -I. -Ivendor/lvgl -Ivendor/lvgl/include -DLV_CONF_INCLUDE_SIMPLE -Ivendor/sqlite -Ipva/include
 CFLAGS := -std=gnu11 -O2 -g -ffunction-sections -fdata-sections -Wall -Wextra $(ARCH_FLAGS)
 LV_SRC := $(sort $(shell rg --files vendor/lvgl/src -g '*.c'))
@@ -83,6 +90,7 @@ OBJ := $(addprefix build/$(TARGET)/,$(APP:.c=.o) $(CPP_APP:.cpp=.o) $(LV_SRC:.c=
 SNS_OBJ := $(addprefix build/$(TARGET)/sensor/,$(notdir $(SNS_SRC:.c=.o)))
 .PHONY: all host test kernel clean
 all: $(BIN)
+build/board/mic_anr.o: ../ky50_audio/voice_rate.h
 ifeq ($(TARGET),board)
 all: build/ky50_eth build/ky50_wlan
 OPENSSL_DIR := $(SDK)/ipcamera/prebuilt/openssl
@@ -115,7 +123,7 @@ $(FEATURE_HEADER): force-features
 	   echo '#define KY50_DEVICE_LICENSE (KY50_BIOMETRICS || KY50_ISP_TUNING)'; } > $@.tmp
 	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
 
-$(BIN): $(OBJ) $(SNS_OBJ) $(PVA_LIBS) $(RTSP_LIBS)
+$(BIN): $(OBJ) $(SNS_OBJ) $(PVA_LIBS) $(RTSP_LIBS) $(SSP_LIB)
 	$(LINK) -Wl,--gc-sections $(OBJ) $(SNS_OBJ) $(LIBS) -o $@
 build/$(TARGET)/%.o: %.c lv_conf.h Makefile
 	@mkdir -p $(@D)
@@ -224,7 +232,7 @@ factory-test:
 	./build/tests/factory_wg
 	gcc -std=gnu11 -Wall -Wextra -Werror tools/factory_wifi_test.c -o build/tests/factory_wifi
 	./build/tests/factory_wifi
-	gcc -std=gnu11 -Wall -Wextra -Werror -I. -Ipva/include tools/factory_io_test.c factory_io.c factory_rtc.c factory_time.c rtc_clock.c status.c -Wl,--wrap=open,--wrap=close,--wrap=read,--wrap=write,--wrap=mkdir,--wrap=rmdir,--wrap=access,--wrap=ioctl -pthread -o build/tests/factory_io
+	gcc -std=gnu11 -Wall -Wextra -Werror -I. -Ipva/include -Ivendor/sqlite tools/factory_io_test.c factory_io.c factory_rtc.c factory_time.c rtc_clock.c status.c -Wl,--wrap=open,--wrap=close,--wrap=read,--wrap=write,--wrap=mkdir,--wrap=rmdir,--wrap=access,--wrap=ioctl -pthread -o build/tests/factory_io
 	./build/tests/factory_io
 pixel_check: tools/pixel_check.c pixels.c pixels.h
 	$(TOOL)gcc -I. -O2 -Wall -Wextra -Werror -mcpu=cortex-a53 -mfpu=neon-vfpv4 -static tools/pixel_check.c pixels.c -o $@
@@ -238,7 +246,8 @@ dvp_pipeline_check: tools/dvp_pipeline_check.c gc0328.c camera_port.c scale.c pi
 .PHONY: mic-test
 mic-test:
 	mkdir -p build/tests
-	gcc -std=gnu11 -Wall -Wextra -Werror -I. -Ipva/include tools/factory_mic_test.c -o build/tests/factory_mic
+	gcc -std=gnu11 -Wall -Wextra -Werror -I. -Ipva/include -I../../include -DARCH_CV184X \
+	    -idirafter $(SDK)/rt-thread/components/cvi_comps/cvi_mpi/include tools/factory_mic_test.c mic_anr.c -o build/tests/factory_mic
 	./build/tests/factory_mic
 
 RUNTIME := build/runtime

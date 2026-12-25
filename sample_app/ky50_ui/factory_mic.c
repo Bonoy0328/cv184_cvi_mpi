@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "factory_mic.h"
 #include "factory.h"
+#include "mic_anr.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -8,17 +9,18 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
-/* One hardware period is 20 ms. Keep only the microphone channel, at the
- * 24 kHz mono rate consumed by ky50_play --stream. No pathname or Flash. */
-enum { PERIOD_MS=20, FRAMES=960, LIMIT=30000/PERIOD_MS };
+enum { PERIOD_MS=MIC_PERIOD_MS, FRAMES=MIC_PERIOD_FRAMES, LIMIT=MIC_PERIOD_LIMIT };
 static int input=-1,clip=-1,playing;
 static unsigned periods,peak,meter,clipped;
 static uint64_t start_ms;
-static int dc,history[4];
+static int dc;
+static struct mic_anr *anr;
 
 static void clear_clip(void)
 {
     if(input>=0)close(input);
+    mic_anr_close(anr);
+    anr=NULL;
     if(clip>=0)close(clip);
     input=clip=-1;
     periods=peak=meter=clipped=0;
@@ -48,11 +50,12 @@ static void start_recording(void)
     clear_clip();
     clip=memfd_create("ky50-mic",MFD_CLOEXEC);
     if(clip<0) {capture_error("memfd",errno);return;}
+    anr=mic_anr_open(clip);
+    if(!anr) {capture_error("anr_init",errno);return;}
     input=open("/dev/ky50-ai",O_RDONLY|O_CLOEXEC|O_NONBLOCK);
     if(input<0) {capture_error("open",errno);return;}
     start_ms=ui_monotonic_ms();
     dc=0;
-    for(int i=0;i<4;i++)history[i]=0;
     ui_mic_state(MIC_RECORDING,0,0);
     puts("FACTORY_MIC recording");
 }
@@ -70,35 +73,30 @@ static void finish_recording(int automatic)
         ui_mic_state(MIC_SHORT,0,0);
         return;
     }
+    int rc=mic_anr_finish(anr);
+    if(rc) {capture_error("anr_flush",-rc);return;}
+    mic_anr_close(anr);
+    anr=NULL;
     ui_mic_state(MIC_READY,duration,0);
 }
 
-/* Remove DC, then low-pass before 2:1 decimation. Mute ADC settling and
- * fade in over one period to avoid playing the microphone bias transient. */
+/* Keep the existing left channel, DC removal and ADC settling envelope.
+ * The meter measures the signal before ANR, independently of replay gain. */
 static int append_period(const int16_t *stereo)
 {
-    int16_t mono[FRAMES/2];
+    int16_t mono[FRAMES];
     for(int i=0;i<FRAMES;i++) {
         int sample=stereo[2*i];
         dc+=sample-dc/128;
         int x=sample-dc/128;
-        if(i&1) {
-            int v=(history[0]+4*history[1]+6*history[2]+4*history[3]+x)/16;
-            if(periods<5)v=0;
-            else if(periods==5)v=v*i/FRAMES;
-            if(v>32767)v=32767;
-            if(v< -32768)v=-32768;
-            mono[i/2]=(int16_t)v;
-            unsigned a=(unsigned)abs(v);
-            if(a>meter)meter=a;
-            if(a>peak)peak=a;
-        }
+        if(periods<5)x=0;
+        else if(periods==5)x=x*i/FRAMES;
+        mono[i]=x>32767?32767:x< -32768?-32768:x;
         if(periods>=5 && abs(sample)>=32767)clipped++;
-        history[0]=history[1];history[1]=history[2];history[2]=history[3];history[3]=x;
     }
-    ssize_t n;
-    do n=write(clip,mono,sizeof(mono));while(n<0&&errno==EINTR);
-    if(n!=sizeof(mono))return n<0?-errno:-EIO;
+    int rc=mic_anr_push(anr,mono,&meter);
+    if(rc)return rc;
+    if(meter>peak)peak=meter;
     periods++;
     if(periods%5==0) {
         ui_mic_state(MIC_RECORDING,periods*PERIOD_MS,meter);
@@ -141,7 +139,7 @@ void factory_mic_poll(enum ui_action action)
         if(n==0) {finish_recording(1);return;}
         if(n!=sizeof(stereo)) {capture_error("read",n<0?errno:EIO);return;}
         int rc=append_period(stereo);
-        if(rc) {capture_error("write",-rc);return;}
+        if(rc) {capture_error("anr_stream",-rc);return;}
         if(periods==LIMIT) {finish_recording(1);return;}
     }
     uint64_t elapsed=ui_monotonic_ms()-start_ms;

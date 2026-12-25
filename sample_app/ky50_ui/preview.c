@@ -105,7 +105,7 @@ static void tap_factory(const char *label)
 {
     enum ui_page page=ui_current_page();
     assert(page==UI_FACTORY || page==UI_RTC_TEST || page==UI_WIEGAND_TEST ||
-           page==UI_RS485 || page==UI_RS232 || page==UI_UART1 || page==UI_USB_HOST);
+           page==UI_RS485 || page==UI_RS232 || page==UI_UART1 || page==UI_USB_HOST || page==UI_FEATURE);
     lv_obj_t *screen=lv_screen_active();
     lv_obj_update_layout(screen);
     lv_obj_t *text=find_label(screen,label);
@@ -412,6 +412,18 @@ int main(int argc,char **argv)
     for(int i=0;i<8;i++) {
         tap(110+(i%2)*224,230+(i/2)*158);assert(ui_current_page()==(i==7?UI_ADVANCED:i==0?UI_USERS:UI_FEATURE));
         if(!i)save(dir,"feature");
+        if(i==3) {
+            save(dir,"usb-upgrade");
+            tap_factory("开始升级");
+            assert(!find_label(lv_screen_active(),"确认安装"));
+            tap_factory("检测升级包");
+            assert(find_label(lv_screen_active(),"签名和文件校验通过"));
+            tap_factory("开始升级");step();save(dir,"usb-confirm");
+            assert(find_label(lv_screen_active(),"确认安装"));
+            assert(find_label(lv_screen_active(),"确认后开始写入，完成后自动重启"));
+            tap_factory("取消");
+            assert(find_label(lv_screen_active(),"已取消，设备未升级"));
+        }
         if(i==7) {
             save(dir,"advanced");tap(240,230);assert(ui_current_page()==UI_FACTORY);
             ui_set_source("RGB");ui_factory_lights(0,0);step();save(dir,"factory");
@@ -453,6 +465,16 @@ int main(int argc,char **argv)
                 enum ui_action a=ui_take_action();
                 if(k<=3) assert(a==(enum ui_action)(UI_ACTION_RGB+k-1));
                 else if(k==4) assert(a==UI_ACTION_RELAY);
+                else if(k==5) {
+                    assert(a==UI_ACTION_BELL && ui_current_page()==UI_FACTORY);
+                    assert(find_label(lv_screen_active(),"门铃输出  J19  12 脚 BL+   14 脚 BL-"));
+                    assert(find_label(lv_screen_active(),"输出 1 秒"));
+                    ui_io_result(IO_BELL,"输出中");step();
+                    assert(find_label(lv_screen_active(),"输出中"));
+                    save(dir,"factory-bell");
+                    ui_io_result(IO_BELL,"输出完成");step();
+                    assert(find_label(lv_screen_active(),"输出完成"));
+                }
                 else if(k==7) assert(a==UI_ACTION_WHITE_LIGHT);
                 else if(k==8) assert(a==UI_ACTION_IR_LIGHT);
                 else if(k==9) {
@@ -559,6 +581,10 @@ int main(int argc,char **argv)
             for(int j=0;j<3;j++)ui_io_result(IO_KEY+j,j?"高电平":"低电平");
             step();assert(find_label(lv_screen_active(),"100M 全双工\n192.168.31.84"));
             save(dir,"factory-io-results");
+            ui_factory_status("开门按键已按下，继电器输出 60 秒");step();
+            assert(find_label(lv_screen_active(),"开门按键已按下，继电器输出 60 秒"));
+            tap(84,810);assert(ui_current_page()==UI_FACTORY && ui_take_action()==UI_ACTION_NONE);
+            save(dir,"factory-key");
             const char *moved[]={"RTC 走时测试","校准系统时间","校准 RTC","韦根输入","韦根电平","WG26","WG34","发送 12345"};
             for(unsigned k=0;k<sizeof(moved)/sizeof(*moved);k++)
                 assert(!find_label(lv_screen_active(),moved[k]));
@@ -646,7 +672,7 @@ int main(int argc,char **argv)
             assert(ui_current_page()==UI_FACTORY);tap(50,100);assert(ui_current_page()==UI_ADVANCED);
             tap(50,100);
         } else if(i==6) {eth_check(dir);wlan_check(dir);tap(52,100);}
-        else if(i==0)tap(52,100);else tap(240,522);
+        else if(i==0 || i==3)tap(52,100);else tap(240,522);
         assert(ui_current_page()==UI_MENU);
     }
     tap(52,100);assert(ui_current_page()==UI_HOME);

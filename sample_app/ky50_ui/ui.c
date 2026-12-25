@@ -8,6 +8,7 @@
 #include "wlan_ui.h"
 #include "factory_wifi.h"
 #include "ports_ui.h"
+#include "upgrade_ui.h"
 #include "hand_overlay.h"
 #include <errno.h>
 #include <stdio.h>
@@ -47,7 +48,8 @@ static unsigned parameter_sequence[3];
 static enum ui_action pending_action;
 static lv_obj_t *rtsp_button,*rtsp_title;
 static int rtsp_state;
-static char factory_text[160]="请选择测试项目",source_name[8]="RGB";
+#define FACTORY_PROMPT "请选择测试项目\n按下外接开门按键会触发继电器"
+static char factory_text[160]=FACTORY_PROMPT,source_name[8]="RGB";
 static unsigned screen_color;
 static const uint32_t test_colors[]={0xff0000,0x00ff00,0x0000ff,0xffffff,0x000000,0x808080};
 static enum ui_page page;
@@ -415,8 +417,10 @@ void ui_io_result(enum io_field field, const char *text)
     lv_obj_t *o=io_fields[field];
     if(o && strcmp(lv_label_get_text(o),text)) {
         lv_label_set_text(o,text);
+        int error=!strcmp(text,"不可用") || (field==IO_BELL &&
+                  (!strcmp(text,"设备占用") || !strcmp(text,"输出失败")));
         lv_obj_set_style_text_color(o,lv_color_hex(!strcmp(text,"高电平")?ONLINE:
-            !strcmp(text,"不可用")?ERROR_FG:ACCENT),0);
+            error?ERROR_FG:ACCENT),0);
     }
 }
 
@@ -437,8 +441,9 @@ static void format_action(lv_event_t *e)
 static void io_action(lv_event_t *e)
 {
     enum ui_action action=(enum ui_action)(intptr_t)lv_event_get_user_data(e);
-    if(!pending_action)
-        pending_action=action==UI_ACTION_WG26 && wg34 ? UI_ACTION_WG34 : action;
+    if(pending_action)return;
+    if(action==UI_ACTION_BELL)ui_factory_status("门铃输出  J19  12 脚 BL+   14 脚 BL-");
+    pending_action=action==UI_ACTION_WG26 && wg34 ? UI_ACTION_WG34 : action;
 }
 
 static void rtc_test_page(void)
@@ -807,7 +812,6 @@ static void mic_page(void)
 static void factory_action(lv_event_t *e)
 {
     enum ui_action action=(enum ui_action)(intptr_t)lv_event_get_user_data(e);
-    if(action==UI_ACTION_BELL) {ui_factory_status("门铃暂未实现");return;}
     if(!pending_action) {
         pending_action=action;
         ui_factory_status("正在处理，请稍候");
@@ -830,23 +834,23 @@ static lv_obj_t *factory_key(int slot,const char *title,const lv_image_dsc_t *ic
     int x=GRID_X+slot%3*GRID_DX,y=GRID_Y+slot/3*GRID_DY;
     lv_obj_t *b=theme_button(root,x,y,GRID_W,GRID_H,cb,id);
     int light=cb==factory_action && (id==UI_ACTION_WHITE_LIGHT||id==UI_ACTION_IR_LIGHT);
-    int bell=cb==factory_action && id==UI_ACTION_BELL;
+    int is_bell=cb==io_action && id==UI_ACTION_BELL;
     if(icon) {
-        lv_obj_t *img=theme_icon(b,icon,20,27,bell?MUTED:ACCENT);
+        lv_obj_t *img=theme_icon(b,icon,20,27,ACCENT);
         lv_image_set_scale(img,20*256/icon->header.w);
     }
     int wireless=cb==factory_nav && id==UI_WIFI;
     if(wireless)wlan_icon(b,20,27,ACCENT);
     int left=icon||wireless?31:0;
-    lv_obj_t *label=theme_text(b,title,left,light||bell?3:15,GRID_W-left-2,
-                               &ky50_font_16,bell?MUTED:TEXT);
+    lv_obj_t *label=theme_text(b,title,left,light||is_bell?3:15,GRID_W-left-2,
+                               &ky50_font_16,TEXT);
     if(light) {
         int i=id==UI_ACTION_IR_LIGHT;
         light_buttons[i]=b;
         light_titles[i]=label;
         light_labels[i]=theme_text(b,"",left,27,GRID_W-left-2,&ky50_font_16,MUTED);
-    } else if(bell) {
-        theme_text(b,"未实现",left,27,GRID_W-left-2,&ky50_font_16,MUTED);
+    } else if(is_bell) {
+        io_fields[IO_BELL]=theme_text(b,"输出 1 秒",left,27,GRID_W-left-2,&ky50_font_16,MUTED);
     } else if(cb==factory_action && id==UI_ACTION_RTSP) {
         rtsp_button=b;
         rtsp_title=label;
@@ -889,7 +893,7 @@ static void factory_page(void)
     }
     factory_key(12,"IC刷卡测试",&art_card,factory_action,UI_ACTION_IC);
     factory_key(13,"ID刷卡测试",&art_card,factory_action,UI_ACTION_ID);
-    factory_key(14,"门铃测试",&art_bell,factory_action,UI_ACTION_BELL);
+    factory_key(14,"门铃测试",&art_bell,io_action,UI_ACTION_BELL);
     factory_key(15,"Wi-Fi测试",NULL,factory_nav,UI_WIFI);
     factory_key(16,"Wi-Fi 扫描",&art_signal,io_action,UI_ACTION_WIFI);
     factory_key(17,"以太网测试",&art_lan,io_action,UI_ACTION_ETH);
@@ -969,6 +973,7 @@ void ui_show(enum ui_page next,int feature)
 {
     if(!KY50_ENABLE_FACE&&next==UI_FACE_IR_CALIBRATE)next=UI_FACTORY;
     if(!KY50_BIOMETRICS&&next==UI_PARAMETERS)next=UI_ADVANCED;
+    if(!upgrade_ui_leave())return;
     user_ui_before_page(next);
     wlan_ui_leave();
     if(toast_timer) { lv_timer_delete(toast_timer);toast_timer=NULL; }
@@ -984,7 +989,7 @@ void ui_show(enum ui_page next,int feature)
     memset(light_labels,0,sizeof(light_labels));
     memset(io_fields,0,sizeof(io_fields));
     if(page==UI_FACTORY && next!=page)
-        snprintf(factory_text,sizeof(factory_text),"请选择测试项目");
+        snprintf(factory_text,sizeof(factory_text),"%s",FACTORY_PROMPT);
     recognition_label=parameter_message=parameter_save=NULL;
     lv_obj_remove_event_cb(root,next_color);
     lv_obj_clean(root);page=next;last_second=(time_t)-1;link_state=-2;camera_state=-1;
@@ -1095,6 +1100,8 @@ void ui_show(enum ui_page next,int feature)
         eth_ui_open(root);
     } else if(page==UI_WLAN) {
         wlan_ui_open(root);
+    } else if(page==UI_FEATURE && feature==3) {
+        upgrade_ui_show(root);
     } else if(page==UI_FEATURE && feature==6) {
         heading(names[feature],UI_MENU);
         lv_obj_t *bt=theme_button(root,22,176,436,112,nav,UI_ETH);
@@ -1235,7 +1242,7 @@ void ui_update(int eth,time_t now,int cam)
         camera_state=cam;
     }
 }
-void ui_process(void) { eth_ui_tick();wlan_ui_tick();lv_timer_handler(); }
+void ui_process(void) { upgrade_ui_tick();eth_ui_tick();wlan_ui_tick();lv_timer_handler(); }
 void ui_access_poll(void)
 {
     if(access_snapshot(&access_view,access_view.revision)) {

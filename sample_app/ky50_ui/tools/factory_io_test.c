@@ -1,6 +1,8 @@
 /* Fake /dev/ky50-io and Wi-Fi. No GPIO or network access in this test. */
 #include <unistd.h>
 #include "factory_io.h"
+#include "access.h"
+#include "relay_control.h"
 #include "rtc_clock.h"
 #include <linux/i2c.h>
 #include <linux/i2c-dev.h>
@@ -11,13 +13,26 @@
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include "kernel/wiegand.h"
+#include "kernel/bell.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdarg.h>
 static struct ky50_inputs snapshot;
+static int read_fault,relay_calls,relay_seconds,relay_error;
+static char status[160];
+static AccessSnapshot state;
+const AccessSnapshot *ui_access_state(void){return &state;}
+void ui_factory_status(const char *text){snprintf(status,sizeof(status),"%s",text);}
+int relay_control_pulse(int seconds)
+{
+    relay_calls++;
+    relay_seconds=seconds;
+    return relay_error;
+}
 static char fields[IO_FIELDS][150];
 static int tx=-1;
+static int bell_count,bell_on,bell_stops,bell_error;
 static int closed,rtc_reads;
 static int tamper_raw,tamper_flags,tamper_fault,tamper_open,tamper_reads,tamper_level;
 static enum tamper_stage stage;
@@ -118,6 +133,13 @@ int __wrap_close(int fd)
 }
 int __wrap_ioctl(int fd,unsigned long request,...)
 {
+    if(fd==899){
+        if(request==KY50_BELL_STOP){bell_stops++;bell_on=0;return 0;}
+        if(bell_error){errno=bell_error;return -1;}
+        if(request==KY50_BELL_ACTIVE)return bell_on;
+        assert(request==KY50_BELL_PULSE && !bell_on);
+        bell_count++;bell_on=1;return 0;
+    }
     va_list ap;
     va_start(ap,request);
     if(fd==903) {
@@ -196,6 +218,7 @@ static void tamper_test(void)
 ssize_t __wrap_read(int fd, void *buf,size_t n)
 {
     assert(fd==899 && n==sizeof(snapshot));
+    if(read_fault){errno=EIO;return -1;}
     memcpy(buf,&snapshot,n);snapshot.rx_count=0;snapshot.tx_done=0;
     return n;
 }
@@ -206,6 +229,61 @@ ssize_t __wrap_write(int fd,const void *buf,size_t n)
     return 1;
 }
 void ui_io_result(enum io_field f,const char *s){snprintf(fields[f],sizeof(fields[f]),"%s",s);}
+static void key(uint64_t ms,int level)
+{
+    snapshot.level[0]=level;
+    factory_io_poll(UI_FACTORY,UI_ACTION_NONE,ms);
+}
+static void open_key_test(void)
+{
+    factory_io_stop();
+    state.app_parameters_ready=1;
+    state.app_parameters.relay_seconds=APP_DEFAULT_RELAY_SECONDS;
+    key(0,0);key(40,0);key(100,0);
+    assert(!relay_calls && strstr(status,"先松开"));
+    key(110,1);key(140,0);key(180,0); /* short release */
+    key(190,1);key(230,1);
+    snapshot.level[1]=snapshot.level[2]=0;
+    key(240,1);key(290,1);
+    key(300,0);key(330,1);key(340,0);key(370,0);
+    assert(!relay_calls);
+    key(380,0);key(6000,0); /* held beyond the timer */
+    assert(relay_calls==1 && relay_seconds==5 && strstr(status,"输出 5 秒"));
+    key(6010,1);key(6030,0);key(6070,0);
+    assert(relay_calls==1);
+    state.app_parameters.relay_seconds=12;
+    key(6080,1);key(6120,1);key(6130,0);key(6170,0);
+    assert(relay_calls==2 && relay_seconds==12 && strstr(status,"输出 12 秒"));
+
+    /* Wiegand keeps the fd. Neither an incomplete press nor a new edge
+     * on that page may carry over to the factory grid. */
+    key(6180,1);key(6220,1);key(6230,0);
+    factory_io_poll(UI_WIEGAND_TEST,UI_ACTION_NONE,6300);
+    snapshot.level[0]=1;
+    factory_io_poll(UI_WIEGAND_TEST,UI_ACTION_NONE,6350);
+    factory_io_poll(UI_WIEGAND_TEST,UI_ACTION_NONE,6400);
+    snapshot.level[0]=0;
+    factory_io_poll(UI_WIEGAND_TEST,UI_ACTION_NONE,6450);
+    factory_io_poll(UI_WIEGAND_TEST,UI_ACTION_NONE,6500);
+    key(6600,0);key(6640,0);
+    assert(relay_calls==2 && strstr(status,"先松开"));
+    state.app_parameters_ready=0;
+    key(6700,1);key(6740,1);key(6750,0);key(6790,0);
+    state.app_parameters_ready=1;key(6900,0);
+    assert(relay_calls==2 && strstr(status,"未触发"));
+    relay_error=-1;
+    key(7000,1);key(7040,1);key(7050,0);key(7090,0);key(7200,0);
+    assert(relay_calls==3 && strstr(status,"输出失败"));
+    relay_error=0;
+    key(7300,1);key(7340,1);key(7350,0);
+    read_fault=1;key(7390,0);read_fault=0;
+    assert(!strcmp(fields[IO_KEY],"不可用"));
+    factory_io_poll(UI_HOME,UI_ACTION_NONE,7400);
+    key(7500,0);key(7540,0);
+    assert(relay_calls==3);
+    factory_io_stop();
+    puts("PASS EXT-Hand_Lock grid only, entry, debounce, hold, rearm, duration, WG, config/relay/read failure");
+}
 int main(void){
     snapshot.level[0]=snapshot.level[1]=snapshot.level[2]=1;
     factory_io_poll(UI_FACTORY,UI_ACTION_NONE,0);
@@ -222,7 +300,31 @@ int main(void){
     factory_io_poll(UI_FACTORY,UI_ACTION_WG26,250);
     factory_io_poll(UI_FACTORY,UI_ACTION_RTC,251);
     assert(tx<0 && !rtc_reads && !*fields[IO_WG_LEVEL]);
+    assert(!bell_count && !*fields[IO_BELL]);
+    bell_error=ENOTTY;
+    factory_io_poll(UI_FACTORY,UI_ACTION_BELL,251);
+    assert(!bell_on && !strcmp(fields[IO_BELL],"不可用"));
+    bell_error=EBUSY;
+    factory_io_poll(UI_FACTORY,UI_ACTION_BELL,251);
+    assert(!bell_on && !strcmp(fields[IO_BELL],"设备占用"));
+    bell_error=0;
+    factory_io_poll(UI_FACTORY,UI_ACTION_BELL,251);
+    factory_io_poll(UI_FACTORY,UI_ACTION_BELL,251);
+    assert(bell_on && bell_count==1 && !strcmp(fields[IO_BELL],"输出中"));
+    bell_on=0;
+    factory_io_poll(UI_FACTORY,UI_ACTION_NONE,251);
+    assert(!strcmp(fields[IO_BELL],"输出完成"));
+    factory_io_poll(UI_FACTORY,UI_ACTION_BELL,251);
+    bell_error=EIO;
+    factory_io_poll(UI_FACTORY,UI_ACTION_NONE,251);
+    assert(!bell_on && bell_stops==1 && !strcmp(fields[IO_BELL],"输出失败"));
+    bell_error=0;
+    factory_io_poll(UI_FACTORY,UI_ACTION_BELL,251);
+    assert(bell_on && bell_count==3 && tx<0);
     factory_io_poll(UI_WIEGAND_TEST,UI_ACTION_NONE,252);
+    factory_io_poll(UI_WIEGAND_TEST,UI_ACTION_BELL,252);
+    assert(!bell_on && bell_stops==2 && bell_count==3 && tx<0 && !closed);
+    puts("PASS bell: explicit trigger, repeated tap, timeout, old driver, busy, read fault and leave for WG");
     assert(tx<0 && !strcmp(fields[IO_WG_LEVEL],"D0=1   D1=0"));
     snapshot.rx_level[0]=0;
     factory_io_poll(UI_WIEGAND_TEST,UI_ACTION_NONE,292);
@@ -274,5 +376,6 @@ int main(void){
     assert(closed==1);
     tamper_test();
     wifi_test();
+    open_key_test();
     puts("PASS synthetic input changes, WG26/34 UI delivery, corrupt frame, timeout and release");
 }

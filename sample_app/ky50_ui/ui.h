@@ -26,7 +26,7 @@ void ui_tamper_update(enum tamper_stage stage,int level);
 struct wifi_report;
 void ui_wifi_update(const struct wifi_report *report);
 void ui_license_update(enum license_state state);
-enum io_field { IO_WIFI, IO_ETH, IO_RTC, IO_TX, IO_RX, IO_KEY, IO_DOOR, IO_FIRE, IO_WG_LEVEL, IO_FIELDS };
+enum io_field { IO_WIFI, IO_ETH, IO_RTC, IO_TX, IO_RX, IO_KEY, IO_DOOR, IO_FIRE, IO_WG_LEVEL, IO_BELL, IO_FIELDS };
 void ui_io_result(enum io_field field, const char *text);
 /* All functions run in the UI thread. Snapshot is straight ARGB8888. */
 int ui_init(void);

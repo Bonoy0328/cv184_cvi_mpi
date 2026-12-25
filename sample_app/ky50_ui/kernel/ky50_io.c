@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 /* KY50 5" J19 only. No relay access. T12/T13 invert the D0/D1 outputs. */
 #include <linux/module.h>
+#include <linux/device.h>
 #include <linux/miscdevice.h>
 #include <linux/fs.h>
 #include <linux/gpio/driver.h>
@@ -9,8 +10,10 @@
 #include <linux/interrupt.h>
 #include <linux/hrtimer.h>
 #include <linux/io.h>
+#include <linux/delay.h>
 #include <linux/uaccess.h>
 #include "wiegand.h"
+#include "bell.h"
 
 enum { KEY_IN, DOOR, FIRE, RX0, RX1, TX0, TX1 };
 static struct line {
@@ -124,15 +127,150 @@ static int match(struct gpio_chip *chip, void *label)
     return !strcmp(chip->label, label);
 }
 
+/* E14 ADC2/XGPIOB2 -> R147 -> U20 -> J19 BL+/BL-. Only claim it
+ * on an explicit test. Never take over an alternate pin function. */
+static struct gpio_desc *bell;
+static struct hrtimer bell_timer;
+static bool bell_was_input;
+
+static enum hrtimer_restart bell_off(struct hrtimer *t)
+{
+    gpiod_set_value(bell, 0);
+    pr_info("ky50_bell: timer off GPIOB2=%d\n", gpiod_get_value(bell));
+    return HRTIMER_NORESTART;
+}
+
+/* Called with owner held. Drain the timer before releasing its descriptor. */
+static void bell_release(void)
+{
+    if (!bell) return;
+    hrtimer_cancel(&bell_timer);
+    gpiod_set_value(bell, 0);
+    if (bell_was_input) gpiod_direction_input(bell);
+    gpiochip_free_own_desc(bell);
+    bell = NULL;
+}
+
+static int bell_start(void)
+{
+    struct gpio_chip *chip = gpiochip_find("3021000.gpio", match);
+    struct gpio_desc *pin;
+    int rc;
+
+    if (!chip) return -ENODEV;
+    if (hrtimer_active(&bell_timer)) return -EBUSY;
+    bell_release();
+    if ((readl(mux + 0xf4) & 7) != 3) return -EBUSY;
+    pin = gpiochip_request_own_desc(chip, 2, "ky50-bell", GPIO_ACTIVE_HIGH, GPIOD_ASIS);
+    if (IS_ERR(pin)) return PTR_ERR(pin);
+    rc = gpiod_get_direction(pin);
+    if (rc < 0) goto fail;
+    bell_was_input = rc != 0;
+    if (gpiod_cansleep(pin) || gpiod_get_value(pin) != 0) {
+        rc = -EBUSY;
+        goto fail;
+    }
+    rc = gpiod_direction_output(pin, 0);
+    if (rc) goto fail;
+    bell = pin;
+    gpiod_set_value(bell, 1);
+    hrtimer_start(&bell_timer, ms_to_ktime(1000), HRTIMER_MODE_REL);
+    usleep_range(50, 100);
+    if (gpiod_get_value(bell) != 1) {
+        bell_release();
+        return -EIO;
+    }
+    pr_info("ky50_bell: GPIOB2=1 pulse=1000ms\n");
+    return 0;
+fail:
+    gpiochip_free_own_desc(pin);
+    return rc;
+}
+
+static long io_ioctl(struct file *f, unsigned int cmd, unsigned long arg)
+{
+    long rc = 0;
+    mutex_lock(&owner);
+    switch (cmd) {
+    case KY50_BELL_PULSE:
+        rc = bell_start();
+        break;
+    case KY50_BELL_ACTIVE:
+        if (hrtimer_active(&bell_timer)) rc = 1;
+        else if (bell) {
+            if (gpiod_get_value(bell) != 0) rc = -EIO;
+            bell_release();
+        }
+        break;
+    case KY50_BELL_STOP:
+        bell_release();
+        break;
+    default:
+        rc = -ENOTTY;
+    }
+    mutex_unlock(&owner);
+    return rc;
+}
+
+#ifdef KY50_P12_INPUT
+/* BL2 has already released U24. Keep PWR_GPIO3 reserved even with no
+ * /dev/ky50-io user, including on failed opens and page transitions. */
+#define FIRST_PAGE_LINE DOOR
+MODULE_INFO(ky50_p12, "input");
+
+static int reserve_key(void)
+{
+    struct gpio_chip *pwr = gpiochip_find("5021000.gpio", match);
+    struct line *p = &pins[KEY_IN];
+    u32 reg = readl(mux + p->offset);
+    int dir;
+
+    if (!pwr) return -ENODEV;
+    if ((reg & 7) && (reg & 7) != p->function) return -EBUSY;
+    p->gpio = gpiochip_request_own_desc(pwr, p->number, p->name,
+                                        GPIO_ACTIVE_HIGH, GPIOD_IN);
+    if (IS_ERR(p->gpio)) return PTR_ERR(p->gpio);
+    dir = gpiod_get_direction(p->gpio);
+    if (dir != GPIO_LINE_DIRECTION_IN || gpiod_cansleep(p->gpio)) goto fail;
+    if ((reg & 7) != p->function)
+        writel((reg & ~7U) | p->function, mux + p->offset);
+    if ((readl(mux + p->offset) & 7) != p->function) goto fail;
+    pr_info("KY50 P12 Linux mux=%u dir=in level=%d\n",
+            p->function, gpiod_get_value(p->gpio));
+    return 0;
+fail:
+    gpiochip_free_own_desc(p->gpio);
+    return dir < 0 ? dir : -EIO;
+}
+
+/* Passive measurement only. Reading this attribute never arms the relay. */
+static ssize_t p12_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+    struct line *p = &pins[KEY_IN];
+    int dir = gpiod_get_direction(p->gpio);
+    int level = gpiod_get_value(p->gpio);
+    if (dir < 0) return dir;
+    if (level < 0) return level;
+    return sysfs_emit(buf, "mux=%u dir=%s level=%d\n",
+                      readl(mux + p->offset) & 7, dir ? "in" : "out", level);
+}
+static DEVICE_ATTR_RO(p12);
+static struct attribute *ky50_io_attrs[] = { &dev_attr_p12.attr, NULL };
+ATTRIBUTE_GROUPS(ky50_io);
+#else
+#define FIRST_PAGE_LINE KEY_IN
+#endif
+
 static void release_lines(void)
 {
     int i;
+    bell_release();
     hrtimer_cancel(&timer);
     for (i = 0; i < 2; i++) {
         if (irqs[i]) free_irq(irqs[i], &pins[RX0+i]);
         irqs[i] = 0;
     }
-    for (i = TX1; i >= 0; i--) {
+    for (i = TX1; i >= FIRST_PAGE_LINE; i--) {
         struct line *p = &pins[i];
         if (!p->gpio) continue;
         if (i >= TX0) gpiod_set_value_cansleep(p->gpio, 0);
@@ -152,7 +290,7 @@ static int io_open(struct inode *inode, struct file *f)
     if (opened) goto out;
     memset(&state, 0, sizeof(state));
     count = 0;
-    for (i = 0; i <= TX1; i++) {
+    for (i = FIRST_PAGE_LINE; i <= TX1; i++) {
         struct line *p = &pins[i];
         u32 reg = readl(mux+p->offset);
         p->saved = reg & 7;
@@ -195,28 +333,53 @@ static int io_close(struct inode *inode, struct file *f)
 
 static const struct file_operations ops = {
     .owner = THIS_MODULE, .open = io_open, .release = io_close,
+    .unlocked_ioctl = io_ioctl,
     .read = io_read, .write = io_write, .llseek = no_llseek,
 };
 static struct miscdevice dev = {
     .minor = MISC_DYNAMIC_MINOR, .name = "ky50-io", .fops = &ops, .mode = 0600,
+#ifdef KY50_P12_INPUT
+    .groups = ky50_io_groups,
+#endif
 };
+
+static void release_resources(void)
+{
+#ifdef KY50_P12_INPUT
+    /* Leave the mux and direction alone, including during module unload. */
+    gpiochip_free_own_desc(pins[KEY_IN].gpio);
+#endif
+    iounmap(mux);
+}
+
 static int __init io_init(void)
 {
     int rc;
     mux = ioremap(0x03001000, 0x100);
     if (!mux) return -ENOMEM;
+#ifdef KY50_P12_INPUT
+    rc = reserve_key();
+    if (rc) {
+        pr_err("KY50 P12 input reservation failed: %d\n", rc);
+        iounmap(mux);
+        return rc;
+    }
+#endif
     hrtimer_init(&timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
     timer.function = transmit;
+    hrtimer_init(&bell_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+    bell_timer.function = bell_off;
     rc = misc_register(&dev);
-    if (rc) iounmap(mux);
+    if (rc) release_resources();
     return rc;
 }
 static void __exit io_exit(void)
 {
     misc_deregister(&dev);
-    iounmap(mux);
+    release_resources();
 }
 module_init(io_init);
 module_exit(io_exit);
 MODULE_LICENSE("GPL");
-MODULE_DESCRIPTION("KY50 J19 inputs and WG26/WG34 test");
+MODULE_VERSION("2.0");
+MODULE_DESCRIPTION("KY50 J19 inputs, WG26/WG34 and timed doorbell output");

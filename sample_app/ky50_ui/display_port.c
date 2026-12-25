@@ -59,4 +59,15 @@ int media_display_present(const unsigned char *rgb,const uint32_t *argb)
     }
     return rc;
 }
-void media_display_stop(void) { release_splash();camera_display_stop(); }
+void media_display_stop(void)
+{
+    release_splash();
+    if(!access("/ky50-ram/init",X_OK)){
+        /* The RAM installer reopens VO with the current link timing. Leave
+         * DSI, LCD/TP reset, pin mux and backlight untouched on this exit. */
+        release_video_frame();
+        if(vo_enabled)CVI_VO_Disable(0);
+        return;
+    }
+    camera_display_stop();
+}

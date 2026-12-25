@@ -6,6 +6,9 @@
 #include <errno.h>
 #include <unistd.h>
 #include <sys/mman.h>
+#include <string.h>
+#include <cvi_comm_aio.h>
+#include <cviaudio_algo_interface.h>
 static uint64_t now;
 static int fail_open,fail_read,source,again,reference_only,stuck;
 static int test_open(const char *path,int flags);
@@ -15,6 +18,35 @@ static ssize_t test_read(int fd,void *buf,size_t size);
 #include "../factory_mic.c"
 #undef open
 #undef read
+
+/* Exercise the one-hop delay and writable SDK buffers on a non-ARM host.
+ * The algorithm itself is tested separately with the real ARM archive. */
+static int live,fail_anr;
+static short pending[160];
+void *CviAud_Algo_Init(int mask,void *param)
+{
+    AI_TALKVQE_CONFIG_S *cfg=param;
+    assert(!live && mask==AI_TALKVQE_MASK_ANR && cfg->u32OpenMask==(unsigned)mask);
+    assert(cfg->s32WorkSampleRate==16000 && cfg->stAnrCfg.para_nr_snr_coeff==11);
+    if(fail_anr==1)return NULL;
+    memset(pending,0,sizeof(pending));
+    live=1;
+    return pending;
+}
+int CviAud_Algo_Process(void *handle,short *in,short *ref,short *out,int len)
+{
+    assert(live && handle==pending && !ref && len==160);
+    if(fail_anr==2)return -1;
+    memcpy(out,pending,sizeof(pending));
+    memcpy(pending,in,sizeof(pending));
+    memset(in,0,sizeof(pending)*2);
+    return len;
+}
+void CviAud_Algo_DeInit(void *handle)
+{
+    assert(live && handle==pending);
+    live=0;
+}
 
 static int busy,replay,cancels,plays;
 static unsigned shown_ms,shown_peak;
@@ -61,7 +93,12 @@ static void stop(void){factory_mic_poll(UI_ACTION_MIC_STOP);}
 static void play(void){factory_mic_poll(UI_ACTION_MIC_PLAY);}
 int main(void)
 {
+    unsetenv("KY50_MIC_EXPORT");
     tick(10);play();assert(clip<0 && input<0 && !plays);
+    fail_anr=1;start();assert(shown==MIC_FAILED && clip<0 && !live);
+    fail_anr=2;start();tick(1);assert(shown==MIC_FAILED && clip<0 && !live);
+    fail_anr=0;start();tick(15);fail_anr=2;stop();
+    assert(shown==MIC_FAILED && clip<0 && !live);fail_anr=0;
     fail_open=1;start();assert(shown==MIC_FAILED && clip<0);
     fail_open=0;busy=1;start();assert(shown==MIC_BUSY && input<0);
     busy=0;start();tick(1);stop();assert(shown==MIC_SHORT && clip<0);
@@ -82,5 +119,6 @@ int main(void)
     assert(fcntl(source,F_GETFD)<0 && errno==EBADF);
     start();tick(20);fail_read=1;tick(1);assert(shown==MIC_FAILED && clip<0 && input<0);
     fail_read=0;stuck=1;start();tick(26);assert(shown==MIC_FAILED && clip<0 && input<0);
+    assert(!live);
     puts("factory mic tests passed");
 }

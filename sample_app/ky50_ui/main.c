@@ -94,7 +94,7 @@ static int page_test_step(uint64_t now)
     if(!active||now<next) return 0;
     unsigned phase=step%4,feature=(step/4)%8;
     if(!down) {
-        int placeholder=feature>0&&feature<6;
+        int placeholder=feature>0&&feature<6&&feature!=3;
         x=phase==0?390:phase==1?110+(feature%2)*224:phase==2&&placeholder?240:52;
         y=phase==0?790:phase==1?230+(feature/2)*158:phase==2&&placeholder?522:100;
         ui_pointer(x,y,1);down=1;next=now+40;
@@ -832,7 +832,7 @@ int main(int argc,char **argv)
             before_calibration=-1;
         }
         if(active_page!=UI_FACTORY && last_page==UI_FACTORY) card_test_cancel();
-        if(active_page!=last_page && last_page==UI_MIC)factory_mic_leave();
+        if(KY50_LCD_RST_K13 && active_page!=last_page && last_page==UI_MIC)factory_mic_leave();
         if(active_page!=last_page && (last_page==UI_SPEAKER||last_page==UI_TTS||
                                       active_page==UI_SPEAKER||active_page==UI_TTS||
                                       active_page==UI_MIC))factory_speaker_cancel();
@@ -1027,7 +1027,7 @@ int main(int argc,char **argv)
     if(atomic_load(&worker_stop)==2) rc=1;
 done:
     atomic_store(&worker_stop,1);
-    factory_mic_leave();
+    if(KY50_LCD_RST_K13)factory_mic_leave();
     factory_speaker_cancel();
     if(KY50_DEVICE_LICENSE)license_stop();
     card_watch_poll(0);

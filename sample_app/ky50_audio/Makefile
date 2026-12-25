@@ -10,9 +10,18 @@ build/clear_taps.h: design_clear.py
 	mkdir -p build
 	python3 $< $@
 
-build/ky50_play: ky50_play.c ky50_stream.h build/clear_taps.h Makefile
+build/ky50_play: ky50_play.c ky50_stream.h wave_reader.h build/clear_taps.h Makefile
 	mkdir -p build
 	$(CROSS)gcc $(CFLAGS) -static -s $< -o $@
+
+# Opt-in listening test. Keep the normal player and firmware package unchanged.
+SSP2 := $(SDK)/cvi_mpi/lib/libcvi_ssp2.a
+.PHONY: dnvqe
+dnvqe: build/ky50_dnvqe
+
+build/ky50_dnvqe: ky50_dnvqe.c voice_rate.h wave_reader.h $(SSP2) Makefile
+	mkdir -p build
+	$(CROSS)gcc $(CFLAGS) -DARCH_CV184X -I$(SDK)/cvi_mpi/include -static -s $< $(SSP2) -lm -pthread -o $@
 
 module: ky50_ao.c ky50_ai.c ky50_stream.h Kbuild
 	mkdir -p build/module
@@ -25,7 +34,7 @@ package: all
 	cp "$(WAV)" build/runtime/custom.wav
 	cd build/runtime && sha256sum custom.wav ky50_ao.ko ky50_play rst_k13.sh run.sh > SHA256SUMS
 
-test: ky50_play.c ky50_stream.h build/clear_taps.h
+test: ky50_play.c ky50_stream.h wave_reader.h build/clear_taps.h
 	mkdir -p build
 	$(CC) $(CFLAGS) $< -o build/host_play
 	python3 test_wav.py "$(WAV)"

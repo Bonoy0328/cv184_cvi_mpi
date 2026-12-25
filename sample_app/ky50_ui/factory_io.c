@@ -1,9 +1,12 @@
 #include "factory_io.h"
+#include "access.h"
+#include "relay_control.h"
 #include "factory_rtc.h"
 #include "factory_time.h"
 #include "rtc_clock.h"
 #include "factory_wifi.h"
 #include "kernel/wiegand.h"
+#include "kernel/bell.h"
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -18,6 +21,7 @@
 
 static enum ui_page input_page=UI_HOME;
 static int fd=-1, old_levels=-1;
+static int bell_active;
 static uint64_t next_read, rx_timeout;
 static pthread_t scan_thread;
 static atomic_int scan_done, scan_cancel, scan_attempt;
@@ -226,6 +230,8 @@ static void clock_finish(void)
 static void unavailable(void)
 {
     printf("FACTORY_J19 unavailable errno=%d\n",errno);
+    if (bell_active) ui_io_result(IO_BELL,"不可用");
+    bell_active=0;
     if (fd>=0) close(fd);
     fd=-1;
     if (input_page==UI_WIEGAND_TEST) {
@@ -237,7 +243,49 @@ static void unavailable(void)
     rx_timeout=0;
 }
 
-static void sample_inputs(void)
+/* J19-21 EXT-Hand_Lock through U24, active low. Require a debounced
+ * release on this page before each press, even if the previous pulse failed. */
+static struct {
+    int candidate, stable, held_on_entry;
+    uint64_t since;
+} open_key;
+
+static void open_key_sample(int level,uint64_t now)
+{
+    if (level!=open_key.candidate) {
+        open_key.candidate=level;
+        open_key.since=now;
+        return;
+    }
+    if (level==open_key.stable || now-open_key.since<40) return;
+    int previous=open_key.stable;
+    open_key.stable=level;
+    if (level) {
+        if (open_key.held_on_entry) ui_factory_status("开门按键已松开，请重新按下");
+        open_key.held_on_entry=0;
+        return;
+    }
+    if (previous!=1) {
+        open_key.held_on_entry=1;
+        ui_factory_status("开门按键已按住，请先松开");
+        return;
+    }
+
+    const AccessSnapshot *state=ui_access_state();
+    int seconds=state->app_parameters.relay_seconds;
+    if (!state->app_parameters_ready || seconds<1 || seconds>APP_MAX_RELAY_SECONDS) {
+        ui_factory_status("开门时长未就绪，未触发继电器");
+        printf("FACTORY_OPEN_KEY relay settings unavailable\n");
+        return;
+    }
+    int rc=relay_control_pulse(seconds);
+    printf("FACTORY_OPEN_KEY GPIOA21 seconds=%d rc=%d\n",seconds,rc);
+    char text[96];
+    snprintf(text,sizeof(text),"开门按键已按下，继电器输出 %d 秒",seconds);
+    ui_factory_status(rc?"开门按键已按下，继电器输出失败":text);
+}
+
+static void sample_inputs(uint64_t now)
 {
     struct ky50_inputs s;
     char text[96];
@@ -255,7 +303,10 @@ static void sample_inputs(void)
         }
         old_levels=levels;
     }
-    if (input_page!=UI_WIEGAND_TEST) return;
+    if (input_page==UI_FACTORY) {
+        open_key_sample(s.level[0],now);
+        return;
+    }
     if (s.tx_done) {
         snprintf(text,sizeof(text),"WG%u 已发 %u",s.tx_done,WG_TEST_ID);
         ui_io_result(IO_TX,text);
@@ -387,9 +438,34 @@ static void clock_poll(enum ui_action action,uint64_t now)
     if (clock_owned && !checking && !factory_time_running()) end_clock_test();
 }
 
+/* The kernel bounds the pulse even if the UI stalls. A second tap never
+ * extends an active pulse. There is no feedback from beyond U20. */
+static void bell_poll(int pressed)
+{
+    if (!bell_active && !pressed) return;
+    int rc=fd<0 ? -ENODEV : ioctl(fd,bell_active?KY50_BELL_ACTIVE:KY50_BELL_PULSE,0);
+    if (rc<0) {
+        int error=fd<0 ? ENODEV : errno;
+        if (bell_active) ioctl(fd,KY50_BELL_STOP,0);
+        bell_active=0;
+        fprintf(stderr,"FACTORY_BELL error=%d\n",error);
+        ui_io_result(IO_BELL,error==EBUSY?"设备占用":
+                     error==ENOTTY || error==ENODEV?"不可用":"输出失败");
+    } else if (!bell_active) {
+        bell_active=1;
+        printf("FACTORY_BELL GPIOB2 on 1000ms\n");
+        ui_io_result(IO_BELL,"输出中");
+    } else if (!rc) {
+        bell_active=0;
+        printf("FACTORY_BELL GPIOB2 off\n");
+        ui_io_result(IO_BELL,"输出完成");
+    }
+}
+
 static void close_inputs(void)
 {
     if (fd>=0) close(fd);
+    bell_active=0;
     fd=-1;
     input_page=UI_HOME;
     rx_timeout=0;
@@ -409,6 +485,12 @@ void factory_io_stop(void)
 
 void factory_io_poll(enum ui_page page,enum ui_action action,uint64_t now)
 {
+    /* Wiegand keeps the same file open across page changes. */
+    if (bell_active && page!=UI_FACTORY) {
+        if (ioctl(fd,KY50_BELL_STOP,0)<0) close_inputs();
+        bell_active=0;
+        printf("FACTORY_BELL stopped on leave\n");
+    }
     if(tamper.active && page!=UI_TAMPER)tamper_stop();
     if (clock_owned && page!=UI_RTC_TEST) end_clock_test();
     if (input_page!=UI_HOME && page!=UI_FACTORY && page!=UI_WIEGAND_TEST) close_inputs();
@@ -438,14 +520,17 @@ void factory_io_poll(enum ui_page page,enum ui_action action,uint64_t now)
         input_page=page;
         rx_timeout=next_read=0;
         old_levels=-1;
+        open_key.candidate=open_key.stable=-1;
+        open_key.held_on_entry=0;
         if (fd<0) fd=open("/dev/ky50-io",O_RDWR|O_CLOEXEC);
         if (fd<0) unavailable();
     }
     if (fd>=0 && now>=next_read) {
-        sample_inputs();
-        next_read=now+40;
+        sample_inputs(now);
+        next_read=now+(page==UI_FACTORY?10:40);
     }
     if (page==UI_FACTORY) {
+        bell_poll(action==UI_ACTION_BELL);
         if (action==UI_ACTION_WIFI) scan_start(page,0);
         else if (action==UI_ACTION_ETH) ethernet();
         return;
