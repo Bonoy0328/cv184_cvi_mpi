@@ -26,7 +26,7 @@ static void people_page(void)
     theme_text(b,"管理",0,15,100,&ky_23,PRIMARY);
     b=button(parent,24,101,432,60,NULL,navigate,UI_USER_SEARCH);
     lv_obj_set_style_bg_color(b,lv_color_hex(0xf2f5fa),0);
-    theme_icon(b,&ky_art_search,29,30,MUTED);
+    theme_icon(b,qy_image(QY_SEARCH),29,30,MUTED);
     person_text(b,56,14,292,*search_term?search_term:"搜索姓名或工号",&ky50_font_24,*search_term?TEXT:MUTED);
     if(*search_term){
         b=button(parent,378,102,76,58,NULL,filter_people,3);
@@ -65,10 +65,10 @@ static void people_page(void)
         else{
             int x=383;
             if(u->registered&CREDENTIAL_FINGER){theme_text(b,"指纹",x-44,38,44,&ky_18,ACCENT);x-=44;}
-            if(u->registered&CREDENTIAL_PALM){theme_icon(b,&ky_art_palm,x-15,50,ACCENT);x-=30;}
-            if(u->registered&CREDENTIAL_FACE)theme_icon(b,&ky_art_faceicon,x-15,50,ACCENT);
+            if(u->registered&CREDENTIAL_PALM){theme_icon(b,qy_image(QY_PALM_ICON),x-15,50,ACCENT);x-=30;}
+            if(u->registered&CREDENTIAL_FACE)theme_icon(b,qy_image(QY_FACE_ICON),x-15,50,ACCENT);
         }
-        theme_icon(b,&ky_art_right,411,50,MUTED);
+        theme_icon(b,qy_image(QY_RIGHT),411,50,MUTED);
         theme_box(b,0,99,432,1,LINE,255,0);
     }
     if(!count)theme_text(list,!data.ready?"人员库未就绪":data.count?"没有符合条件的人员":"暂无人员",8,196,464,&ky_23,MUTED);
@@ -76,7 +76,7 @@ static void people_page(void)
     theme_box(parent,0,745,480,1,LINE,255,0);
     b=button(parent,24,760,432,68,NULL,add_user,0);
     theme_primary(b);
-    theme_icon(b,&ky_art_plus,160,34,0xffffff);
+    theme_icon(b,qy_image(QY_PLUS),160,34,0xffffff);
     person_text(b,182,18,190,"新增人员",&ky_23,0xffffff);
 }
 
@@ -111,6 +111,6 @@ static void profile_page(void)
         const char *s=registered?"已登记":enabled?"登记":"暂未开放";
         lv_obj_t *t=person_text(b,203,19,171,s,&ky_23,registered?ONLINE:enabled?ACCENT:MUTED);
         lv_obj_set_style_text_align(t,LV_TEXT_ALIGN_RIGHT,0);
-        if(enabled)theme_icon(b,&ky_art_right,402,35,MUTED);
+        if(enabled)theme_icon(b,qy_image(QY_RIGHT),402,35,MUTED);
     }
 }

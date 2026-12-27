@@ -5,6 +5,8 @@
 #include "factory_ports.h"
 #include <errno.h>
 #include "eth_ui.h"
+#include "sip_ui.h"
+#include "sip_config.h"
 #include "wlan.h"
 #include "hand_overlay.h"
 #include <stdio.h>
@@ -46,7 +48,7 @@ static void save(const char *dir,const char *name)
     /* Optional host-only RGB24 mock scene from the OEM design kit. */
     const char *scene_path=getenv("KY50_PREVIEW_RGB");
     FILE *scene=NULL;
-    if(scene_path && (!strcmp(name,"pass") || !strcmp(name,"fail") || !strcmp(name,"home") || !strncmp(name,"license-",8))) {
+    if(scene_path && (!strcmp(name,"pass") || !strcmp(name,"fail") || !strcmp(name,"home") || !strcmp(name,"call") || !strcmp(name,"offline") || !strncmp(name,"license-",8))) {
         scene=fopen(scene_path,"rb");
         assert(scene);
     }
@@ -197,6 +199,35 @@ static void wlan_check(const char *dir)
     tap(40,KY50_UI_VERSION==2?45:105);assert(ui_current_page()==(KY50_UI_VERSION==2?UI_NET:UI_FEATURE));
     puts("PASS Wi-Fi paging, password masking, connect, disconnect, rejoin and forget");
 }
+static void sip_check(const char *dir)
+{
+    lv_obj_t *s=lv_screen_active();
+    if(!KY50_LCD_RST_K13) {assert(!find_label(s,"可视对讲"));return;}
+    char tmp[]="/tmp/ky50-sip-XXXXXX",path[100];
+    assert(mkdtemp(tmp));sip_ui_set_directory(tmp);unsetenv("KY50_SIP_PEER");
+    int y=KY50_UI_VERSION==2?337:492,back=KY50_UI_VERSION==2?45:100;
+    assert(find_label(s,"可视对讲"));tap(212,y);
+    assert(ui_current_page()==UI_INTERCOM_SETTINGS);
+    assert(find_label(s,"192.168.31.57") && find_label(s,"5060") && find_label(s,"1001"));
+    save(dir,"sip");
+    eth_type("224.1.2.3");tap(230,806);assert(find_label(s,"请输入有效的 IP 地址"));
+    eth_type("192.168.31.76");tap(210,310);eth_type("65536");tap(230,806);
+    assert(find_label(s,"端口范围 1 - 65535"));eth_type("5070");
+    tap(210,373);tap(411,373);tap(230,806);assert(find_label(s,"请输入数字分机号"));
+    eth_type("0009");tap(400,430);tap(400,430);tap(320,180);
+    tap(230,806);assert(find_label(s,"设置已保存"));save(dir,"sip-saved");
+    struct sip_config cfg;
+    assert(!sip_config_load(tmp,&cfg) && !cfg.enabled && cfg.volume==6);
+    assert(!strcmp(cfg.ip,"192.168.31.76") && !strcmp(cfg.port,"5070") && !strcmp(cfg.extension,"0009"));
+    tap(220,250);eth_type("1");tap(48,back);tap(212,y);
+    assert(find_label(s,"192.168.31.76") && find_label(s,"0009"));
+    tap(80,180);tap(190,430);tap(220,806);
+    assert(!sip_config_load(tmp,&cfg) && cfg.enabled && cfg.volume==5);
+    tap(48,back);assert(ui_current_page()==(KY50_UI_VERSION==2?UI_NET:UI_FEATURE));
+    snprintf(path,sizeof(path),"%s/sip-peer",tmp);
+    assert(!unlink(path) && !rmdir(tmp));sip_ui_set_directory("/tmp");
+    puts("PASS SIP settings navigation, IPv4/port/extension validation, save, volume, toggle and discard");
+}
 static void eth_check(const char *dir)
 {
     lv_obj_t *screen=lv_screen_active();
@@ -316,9 +347,9 @@ static void clean_preview_check(const char *dir)
     assert(lv_obj_get_child_count(lv_layer_top())==0);
     /* The kit's top shade extends to y=145. No detection strip or
      * other widgets may cover the transparent camera window. */
-    for(int y=KY50_UI_VERSION==2?223:146;y<(KY50_UI_VERSION==2?535:657);y++)for(int x=0;x<480;x++)assert((ui_pixels()[y*480+x]>>24)==0);
-    unsigned a=ui_pixels()[100*480+210]>>24;
-    assert(a>0 && a<(KY50_UI_VERSION==2?180:100));
+    for(int y=KY50_UI_VERSION==2?104:146;y<(KY50_UI_VERSION==2?709:657);y++)for(int x=0;x<480;x++)assert((ui_pixels()[y*480+x]>>24)==0);
+    unsigned a=ui_pixels()[(KY50_UI_VERSION==2?52:100)*480+210]>>24;
+    assert(a>0 && a<(KY50_UI_VERSION==2?255:100));
     save(dir,"home-no-hand-status");
     HandOverlay hand={.angles_valid=1,.pitch=-12.3f,.yaw=31.5f,.roll=-179.9f};
     uint32_t before[44*UI_WIDTH],visible[44*UI_WIDTH];
@@ -406,8 +437,20 @@ int main(int argc,char **argv)
         tap(390,790);assert(ui_current_page()==UI_HOME);
         idle_check();
     }
-    tap(240,794);assert(ui_current_page()==UI_HOME);
-    assert(find_label(lv_screen_active(),"门铃暂未实现"));save(dir,"bell");
+    tap(240,794);
+    if(KY50_LCD_RST_K13) {
+        assert(ui_current_page()==UI_BELL);
+        ui_call_update((struct call_view){CALL_ACTIVE,75,0,4});step();
+        assert(find_label(lv_screen_active(),"视频通话中"));save(dir,"bell");
+        tap(91,702);assert(ui_take_action()==UI_ACTION_MUTE);
+        tap(420,702);assert(ui_take_action()==UI_ACTION_LOUDER);
+        tap(205,702);assert(ui_take_action()==UI_ACTION_QUIETER);
+        tap(240,784);assert(ui_take_action()==UI_ACTION_HANGUP);
+        ui_show(UI_HOME,0);step();
+    } else {
+        assert(ui_current_page()==UI_HOME);
+        assert(find_label(lv_screen_active(),"门铃暂未实现"));save(dir,"bell");
+    }
     assert((ui_pixels()[300*480+240]>>24)==0);
     assert((ui_pixels()[10*480+240]>>24)>0&&(ui_pixels()[10*480+240]>>24)<255);
     tap(390,790);assert(ui_current_page()==UI_MENU);ui_update(1,1794312000,1);step();save(dir,"menu");
@@ -674,7 +717,7 @@ int main(int argc,char **argv)
             }
             assert(ui_current_page()==UI_FACTORY);tap(50,100);assert(ui_current_page()==UI_ADVANCED);
             tap(50,100);
-        } else if(i==6) {eth_check(dir);wlan_check(dir);tap(52,100);}
+        } else if(i==6) {eth_check(dir);wlan_check(dir);sip_check(dir);tap(52,100);}
         else if(i==0 || i==3)tap(52,100);else tap(240,522);
         assert(ui_current_page()==UI_MENU);
     }

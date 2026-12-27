@@ -1,6 +1,6 @@
 # ky50_ui 开发指南
 
-更新于 2026-12-25，适用于 CV1842HP / KY50、480×854 ST7102 和双 GC2083。当前交付为五寸 K13/K15 改线板，RTC 测试已完成。硬件、版本和实测范围见 [UI 与预览开发记录](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-rtc-auto)。
+更新于 2026-12-27，适用于 CV1842HP / KY50、480×854 ST7102 和双 GC2083。默认界面为[晴屿 V2-01](#ky50-qingyu)。五寸 K13/K15 改线板的当前整包为 [V2026122702](#ky50-qingyu-usb)。上一版[对讲烧录版 V2026122701](#ky50-sip-usb)使用 V1。新版菜单、启动排障和实板验收清单见 [UI 与预览开发记录第 36 节](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-qingyu-v2)。
 
 <a id="ky50-current"></a>
 
@@ -8,7 +8,8 @@
 
 | 接手任务 | 当前实现和入口 |
 |---|---|
-| 界面 V2 和电脑整包 | [第 20 节](#ky50-ui-v2) 说明版本选择、页面与数据来源、预览和冷启动验收。后面的历史菜单路径对应 V1。 |
+| 相机热启动和对讲 | [双 GC2083 热启动](#ky50-hot-restart)要求应用与 VI 配套。[门铃对讲配置、接听端和测试](SIP_RTP.md)说明接听地址、通话和音视频排障。 |
+| 界面与主机预览 | [晴屿 V2-01](#ky50-qingyu) 记录资源、页面和预览方法。[第 22 节](#ky50-qingyu-usb) 记录整包构建和[板端版本核对](#ky50-qingyu-check)。[第 20 节](#ky50-ui-v2) 只对应旧 V2。 |
 | 复现 RTC 版 | 先核对 J10.12 LCD_RST 已改接 K13，U15 第 12 脚 WIFI_CHIP_EN 已改接 K15。按第 10 节构建应用，按 [README 的 K13 构建步骤](README.md#ky50-k13-build) 构建配套引导和文件系统。[USB 包和验收清单](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-rtc-usb) |
 | RTC 时钟 | [首页与待机时间源](README.md#ky50-rtc)由 [rtc_clock.c](rtc_clock.c) 维护，网络授时见 [factory_time.c](factory_time.c)，U7 读写见 [factory_rtc.c](factory_rtc.c)。[工厂复测与排障](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-rtc-check) |
 | 显示与摄像头 | 提前显示使用 `keep-dsi`。RGB、IR 必需，显示和算法输入同向。J7 可选，离线时保留指纹模板和双摄业务。[切换与降级记录](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-camera-rotation) |
@@ -591,9 +592,11 @@ V2026122307 已在 192.168.31.83 通过 SSH 核对版本、启动配置和三个
 
 <a id="ky50-ui-v2"></a>
 
-## 20. 五寸 KY50 双版本界面和 USB 整包（2026-12-25）
+## 20. 历史记录 · 五寸 KY50 双版本界面和 USB 整包（2026-12-25）
 
-五寸 K13/K15 板使用 LVGL 9.6.0 和 480 × 854 竖屏。源稿在工作区 Doc/界面设计/KY50-LVGL-9.6.0-RGB-v2.zip。V1 沿用旧布局，V2 是默认布局。[Makefile](Makefile) 检查 KY50_UI_VERSION 只接受 1 或 2，分别生成 build/host 和 build/board 下的 ky50_features.h。切换时可复用已有 LVGL 编译产物。UI 选择和三项算法开关相互独立。
+> 以下记录对应旧 V2。当前源码的 V2 已替换为[晴屿 V2-01](#ky50-qingyu)，样图、字体、引导帧和内核接屏流程均已变更。请使用新章节的命令。
+
+五寸 K13/K15 板使用 LVGL 9.6.0 和 480 × 854 竖屏。源稿在工作区 Doc/界面设计/KY50-LVGL-9.6.0-RGB-v2.zip。默认使用 V1 布局。以下带有 KY50_UI_VERSION=2 的命令用于单独复现 V2。[Makefile](Makefile) 检查 KY50_UI_VERSION 只接受 1 或 2，分别生成 build/host 和 build/board 下的 ky50_features.h。切换时可复用已有 LVGL 编译产物。UI 选择和三项算法开关相互独立。
 
 ### 20.1 维护入口和边界
 
@@ -657,3 +660,233 @@ Linux 继续刷新三个点，中心位于 (221,720)、(240,720)、(259,720)，�
 - 交付目录为 SDK/install/ky50_k13_k15_ui_v2_2026122503。电脑烧录包为 ky50_k13_k15_ui_v2_2026122503_USB.zip，SHA-256 为 127017333d1c297b79106f6142ed9375d33397971ca2e863b4080fac66cccf01。离线预览见 KY50_UI_V2.html，含 59 张主机截图。
 - 本次已完成 V1/V2 主机和 ARM 编译、两版各 100 轮页面切换、V2 触摸回归、工厂模拟回归、引导图与 LVGL 接管帧逐字节比对、两份 FIP 解压校验、ZIP 与内层清单校验。与 V2026122502 对比，ROOTFS 内变化限于 ky50_ui、ky50_update、ky50_ram_init 和 etc/ky50-version。未上板。
 - 冷启动验收前先备份授权、配置和业务数据。整包会覆盖 SYSTEM、CFG 和 DATA。拔出 U 盘，解压后运行 flash_cv184x.bat，完成后拔掉烧录线并断电重上电。核对启动图、接屏、预览、授权提示、待机唤醒和硬件自检。确认「信息查询 → 设备信息」为 V2026122503。
+
+<a id="ky50-hot-restart"></a>
+
+## 2026-12-27 双 GC2083 热启动与对讲
+
+局域网门铃呼叫和电脑接听见 [SIP 与 RTP](SIP_RTP.md)。本节实测使用 V1，原工厂门铃输出仍独立。通话时不需要另起相机进程。
+
+### 复现和判据
+
+- 旧程序退出时提前让传感器待机，驱动等待最后一帧结束会超时。即便修正停流次序，旧 VI 在第二次打开时仍可能出现两路 CSI 各 30 fps、后端无输出。串口曾记录连续的 ISP 中断状态 `0/0/0x400`，每 70 ms 约 4096 次。事件 2 的 bit 10 是 `frame_err`，同时观察到 WDMA3 的 `slot_full`。单核系统上连 SSH 和串口输入都会失去响应。
+- 只重载旧 VI、强制复位或改总线通路不可靠。对照实验保持原离线通路，正常停完两路且 ISP 各块空闲时保留硬件状态，下一次按原流程编程。实验定位到退出时的 ISP 和 APB 联合复位路径，尚未分离两个复位各自的影响。
+- [camera_port.c](camera_port.c) 在配置前复位接收端，先完成两颗 GC2083 的初始化，再启用通道。退出等到两路 DisableDev 完成后再复位传感器和关时钟。[gc0328.c](gc0328.c) 同时清理已初始化的 DVP 接收端。J7 缺失仍允许 RGB 和 IR 工作。
+- [VI 清理](../../../osdrv/interdrv/vi/driver/vi.c) 在最后一路关闭时屏蔽中断。多传感器、非回放、非挂起且 `top_sts_0 == 0x3ff` 时跳过硬件复位，仍释放软件资源。异常退出、挂起与单路保留 SDK 复位逻辑。[中断保护](../../../osdrv/interdrv/vi/chip/cv184x/vi_drv.c) 仅在连续 16 次单独的 frame_err 且 WDMA3 slot_full 时关闭这一项中断，下一次 ISP 配置重新打开。看到 `masked repeated frame_err` 应保留日志并检查后端帧率，不能仅用 SSH 可通判断采集正常。
+- 必须同时更新应用和 `/system/ko/cv184x_vi.ko`。在已经完整编译过内核和 osdrv 的 SDK 中，`make ky50-vi` 构建驱动，`make firmware-install` 会同时构建和安装到目标 ROOTFS。只替换 NFS 应用不会更换系统加载的 VI。旧固件已经触发过异常时，先冷启动并避免旧程序先占用相机。不可在相机使用期间卸载 VI。
+
+### 回归
+
+在应用目录沿用产品开关构建。双路检查只读取并释放图像，不写图片，不初始化屏幕。
+
+```sh
+make -j6 KY50_UI_VERSION=1 KY50_LCD_RST_K13=1 KY50_WIFI_EN_K15=1 \
+    KY50_ENABLE_FACE=1 KY50_ENABLE_PALM=1 KY50_ENABLE_FINGERPRINT=1 \
+    ky50-vi ky50_ui camera_restart_check
+```
+
+板端确认新版 VI 已加载且没有相机使用者，进入检查程序所在目录执行。
+
+```sh
+for n in $(seq 1 15); do ./camera_restart_check || break; done
+grep a000000.vi /proc/interrupts
+dmesg | grep -E 'WDMA|masked repeated|stop streaming|overflow'
+```
+
+每轮应有 `CAMTEST pairs=50` 和 `CAMTEST exit rc=0`。再用 stop.sh 正常退出并重启完整应用，验证两路图像、触摸和退出。K13/K15 测试板连续 5 次热启动完整应用均恢复首页出图，稳定区间约 22～23 fps。测试中仍会记录 WDMA buffer full，需和持续无输出的中断风暴区分。当前验证不含强杀、挂起恢复和接入 J7 的三路压力测试。
+
+<a id="ky50-sip-usb"></a>
+
+## V2026122701 可视对讲配置与 USB 整包（2026-12-27）
+
+适用五寸 K13/K15，三项生物识别和授权流程保留，J7 可选，P12 开门输入修复保留，掌姿角调试显示关闭。V1 是本次交付界面。V2 可通过编译开关选择。仅 K13 启用对讲，C24、C25 用于音频。
+
+### 配置和呼叫
+
+- [ui.c](ui.c) 的「菜单 → 通讯设置」在 ETH、Wi-Fi 之后新增「可视对讲」。[V2](ui_v2/screens.c) 的入口在「管理 → 通信设置」。[sip_ui.c](sip_ui.c) 与 ETH 复用 [ui_theme.c](ui_theme.c) 的数字键盘。编辑使用草稿，退出丢弃，成功保存后下次呼叫生效。
+- [sip_config.c](sip_config.c) 统一读写 `/mnt/cfg/ky50-ui/sip-peer`。可按项目配置 `--config-dir`。出厂开启，目标 `1001@192.168.31.57:5060`，通话音量 4 档。旧单行文件仍可读。格式、优先级及异常处理见 [SIP_RTP.md](SIP_RTP.md)。
+- [main.c](main.c) 进入 `UI_BELL` 时调用 [call_start](intercom.c)，先读配置再建立线程。已关闭或配置损坏时提示原因并返回首页，不建呼叫。通话复用 RGB 采集，暂停识别送帧，挂断后恢复。工厂门铃仍单独驱动 J19，网络呼叫没有开锁命令。
+- 电脑接听端随 ZIP 放在 `tools/sip_desk.py`。修改对端端口时，电脑使用同一 `--port`。电脑侧 `--board` 需匹配门口机的实际源 IP。仅适用于可信局域网直连。
+
+### 构建与回读
+
+先按 20.3 的 SDK 增量构建步骤制作两份 FIP，将其中 `KY50_UI_VERSION=2` 改为 **1**，其余保留。使用已完成内核与 osdrv 构建的同一工作区、小核 UART1 控制台已关闭的 RT-Thread 和匹配的恢复镜像。随后在本应用目录执行下列命令。示例为已发布版本，后续发布须选用更高的版本和空的输出目录。
+
+```bash
+umask 0022
+FLAGS=(KY50_UI_VERSION=1 KY50_LCD_RST_K13=1 KY50_WIFI_EN_K15=1 KY50_P12_INPUT=1
+       KY50_ENABLE_FACE=1 KY50_ENABLE_PALM=1 KY50_ENABLE_FINGERPRINT=1)
+make -j6 TARGET=board "${FLAGS[@]}" ky50_ui ky50-vi kernel
+make -j6 -C ../ky50_audio module
+make -j5 TARGET=host "${FLAGS[@]}" all
+mkdir -p build/sip-preview
+./ui_preview build/sip-preview
+python3 -B tools/test_intercom.py
+make factory-test
+
+OLD=ky50_k13_k15_p12_fix_2026122502
+python3 -B upgrade/release.py --factory-only \
+  --root-hash ../../../../.ky50-signing/ky50-k13-k15-root.crypt \
+  --key ../../../../.ky50-signing/ky50-k13-k15-dev.pem \
+  --recovery ../../../install/$OLD/$OLD/recovery.spinand \
+  --version 2026122701 --output ../../../install/ky50_k13_k15_sip_2026122701
+```
+
+[打包器](upgrade/release.py) 直接解出串口、USB Host 九分区底包的 ROOTFS。配套文件须加入 `RUNTIME`，仅更新 Makefile 的 `firmware-install` 不会改变这条打包路径。与 V2026122502 对比，从成品 ZIP 解出的 ROOTFS 只改了版本号、主程序、`ky50_update`、`ky50_ram_init`、`run.sh`、VI 和两个音频模块。沿用既有 SSH 登录配置。BOOT、SYSTEM、CFG、DATA、RECOVERY、UPSTATE 和分区表与 V2026122502 逐字节相同。旧版设备上的可写分区内容仍会被电脑整包覆盖。
+
+| 文件 | SHA-256 |
+|---|---|
+| [电脑烧录 ZIP](../../../install/ky50_k13_k15_sip_2026122701/ky50_k13_k15_sip_2026122701_USB.zip) | `e776cab2d280ae2ebf056bf4f4e26120483262f9d82c5aaf149656fa9fada8eb` |
+| /system/ky50-ui/ky50_ui | `d51c0f08dfbb83706847f1079a90ae542e28a4c35d3cfd9bc3dafa4505fe6ca0` |
+| /system/ko/cv184x_vi.ko | `a743791e737c8d1b8fce4792a3aa879d15bd8ae3c734edcd9bbae70052bc1467` |
+| /system/ky50-ui/spk/ky50_ai.ko 1.1 | `28ce963a9a8f3184e90733be7bf48c066791929cb7fa1e681642b614bdc41d06` |
+| /system/ky50-ui/spk/ky50_ao.ko 2.1 | `1b93c06968e386f323558107efbb03d3bab2d9970683dfb415c09f3d53e3ad77` |
+
+### 验证范围
+
+1. SSH + NFS 版本已完成双摄热启动、固定语音自动应答、实屏双向通话及双方分别挂断。该阶段使用调试地址，测试数据见 [SIP_RTP.md](SIP_RTP.md#实屏对讲)。成品中的三个驱动均与板测文件逐字节一致。
+2. 新设置页用 V1、V2 主机 LVGL 指针事件验证编辑、错误输入、音量、开关、保存、重进、取消，两个版本均完成 100 轮页面切换。主机 SIP 回环验证了动态端口、带前导零的分机、旧单行配置、开关和异常文件处理。工厂模拟测试通过。
+3. ZIP 已做 CRC、内外 SHA-256、FIP 解压、分区尺寸、CIMG 及 ROOTFS 回读。尚未用本 ZIP 重烧实板。烧录后在「菜单 → U盘功能」核对版本，再检查首页、RGB/IR 切换、保存设置断电重读、关停呼叫、恢复开启、视频与双向讲话、双方挂断及挂断后的预览和识别。未验证弱网、连续长时通话及不同 SIP 终端的兼容性。
+
+<a id="ky50-qingyu"></a>
+
+## 21. 晴屿 V2-01 接入与双版本维护（2026-12-27）
+
+应用目录为 `SDK/cvi_mpi/sample_app/ky50_ui`。[应用](Makefile)和 [U-Boot](../../../u-boot-2021.10/board/cvitek/cv184x/Makefile) 都默认 `KY50_UI_VERSION=2`。需要旧界面时，两处同时指定 `KY50_UI_VERSION=1`。如果终端之前导出过该变量，先执行 `unset KY50_UI_VERSION` 恢复默认。两版共用 LVGL 9.6.0、480 × 854 显示、业务线程、用户库和硬件接口。V2-01 是界面设计版本，设备信息页另读固件版本。
+
+### 21.1 资源和业务接入
+
+- 原稿为 `Doc/界面设计/晴屿_V2-01_软件部署包_LVGL9.6.0.zip`。使用 [qingyu](ui_v2/qingyu/) 的单款资源、字体、布局和组件。V2 通过 [host.inc](ui_v2/qingyu/host.inc) 把 2,251,868 字节的 `assets.bin` 按 4 字节对齐编入 ELF，初始化时检查长度、对齐和 CRC32 `EADF16AD`。无需另拷资源。V1 不链接该组件。板端构建不定义 `QY_DESKTOP_FIXTURES`。
+- [ui.c](ui.c) 统一管理页面切换、计时、授权、唤醒和退出清理。晴屿组件在产品模式不启动自己的定时跳转。[screens.c](ui_v2/screens.c) 负责动作分派、文案和状态绑定。需要更新交接包时，按包内 `docs/页面动作.csv` 和 `docs/文本与开关.csv` 复核动作名、页面节点序号和触点。新增固定文案后执行 `python3 tools/v2_fonts.py` 生成补字，保留 [字体许可证](ui_v2/qingyu/FONT-LICENSE.txt)。
+- 开机播放帆船动画。应用从进入 `UI_BOOT` 起计时，满 2.8 秒且有图像时进入预览。到 8 秒仍无图像也进入首页，保留设置入口。首页默认 RGB，继续使用工厂页保存的源和原有 DVP 缺失回退。显示和算法旋转逻辑不变。保留实时预览及跟随框，识别成功或失败叠加短提示。没有独立锁舌位置反馈，隐藏锁态图标。网络图标取有线载波或无线连接状态。
+- 首页连续 60 秒空闲后进入时钟待机。触摸、人脸、手掌、ID 和 IC 继续按现有开关唤醒。管理直接进入。密码键盘只显示六位掩码，确认或离开时清空。密码开门、扫码、未接入的排班等动作提示「暂未开放」，不会模拟认证通过或开门。
+- [人员管理](ui_v2/people.inc) 使用真实用户资料，缺少照片时显示首字。登记、识别参数、[通行记录](ui_v2/history.c)、ETH、Wi-Fi、SIP 配置、U 盘升级和硬件自检沿用 KY50 业务。门铃的呼叫页和接通后的通话页共用一次呼叫。三列自检入口为「管理 → 系统设置 → 硬件自检」，本次配置保留 25 个按键和开门按键、门磁、消防三路实时输入。首页门铃呼叫与工厂门铃输出相互独立。
+
+### 21.2 复现预览与交叉编译
+
+从应用目录使用 Bash。下面的 K13/K15 配置开启三种生物识别，关闭角度调试。假定现有 SDK 的算法库和工具链已就绪。这里生成主机预览和板端应用。配套驱动及整包构建见[第 22 节](#ky50-qingyu-usb)。
+
+```bash
+set -e -o pipefail
+flags=(KY50_LCD_RST_K13=1 KY50_WIFI_EN_K15=1 KY50_ENABLE_FACE=1
+       KY50_ENABLE_PALM=1 KY50_ENABLE_FINGERPRINT=1 KY50_SHOW_PALM_ANGLES=0)
+kit=../../../../Doc/界面设计/晴屿_V2-01_软件部署包_LVGL9.6.0.zip
+work=build/qingyu
+mkdir -p "$work"/{V1,V2,shots1,shots2}
+make -j6 TARGET=host KY50_UI_VERSION=2 "${flags[@]}" all
+python3 -B tools/qingyu_check.py
+unzip -p "$kit" Qingyu_V2_01/tests/sample.rgb | ffmpeg -v error -f rawvideo \
+    -pixel_format rgb565le -video_size 480x854 -i pipe:0 -pix_fmt rgb24 \
+    -frames:v 1 -f rawvideo -y "$work/scene.rgb"
+KY50_PREVIEW_RGB="$work/scene.rgb" KY50_PREVIEW_VERSION=2026122701 ./ui_preview "$work/shots2"
+python3 -B tools/v2_gallery.py "$work/shots2" "$work/review"
+make factory-test
+make -j6 TARGET=host KY50_UI_VERSION=1 "${flags[@]}" all
+./ui_preview "$work/shots1"
+make -j6 TARGET=host KY50_UI_VERSION=2 "${flags[@]}" all
+strip_tool=../../../host-tools/gcc/arm-gnu-toolchain-11.3.rel1-x86_64-arm-none-linux-musleabihf/bin/arm-none-linux-musleabihf-strip
+for v in 1 2; do
+    make -j6 TARGET=board KY50_UI_VERSION="$v" "${flags[@]}" all
+    "$strip_tool" --strip-unneeded -o "$work/V$v/ky50_ui" ky50_ui
+    cp build/board/ky50_features.h "$work/V$v/"
+done
+```
+
+同一目标共用可执行文件名，切换版本前先保留输出和功能头文件。脚本最后回到 V2。样图和主机模拟的授权、人员及网络数据仅供主机检查。[已交付的截图](../../../install/ky50_qingyu_v2_01_20261227/KY50_UI_V2.html)使用上述 `KY50_PREVIEW_VERSION=2026122701`。此值只影响主机预览。烧录包的版本号由 `release.py --version` 写入 `/etc/ky50-version`。
+
+### 21.3 启动画面与验证边界
+
+[U-Boot](../../../u-boot-2021.10/board/cvitek/cv184x/ky50_start.c) 和 [内核启动显示](../../../linux_5.10/drivers/video/ky50_startup.c) 通过第一行 RGB888 有效数据之后的 4 字节 `QY01` 标记选择晴屿进度条。行跨度 1472，标记从偏移 1440 开始。未标记的 V1 继续显示三个加载点。晴屿的进度条仅表示启动阶段。启用 keep-DSI 时应用从已合拢的帆船继续显示。
+
+更新启动素材时用上节的 `boot-early.ppm` 生成引导图。以后制作晴屿整包时还要用 `KY50_UI_VERSION=2` 重建 U-Boot、FIP 和带新启动驱动的 BOOT，并配套 V2 应用。单换应用只能更改应用接屏之后的显示。
+
+```bash
+python3 tools/boot_frame.py build/qingyu/shots2/boot-early.ppm \
+    ../../../u-boot-2021.10/board/cvitek/cv184x/ky50_frame_v2.rgbz
+```
+
+本次输出在 `SDK/install/ky50_qingyu_v2_01_20261227`。交接包 106 项校验通过，组件在设备模板和示例模式均通过测试。36 帧 RGB565 摘要逐一匹配原稿，适用范围为独立组件。接入 KY50 后的 71 张主机截图另见 `KY50_UI_V2.html`。V1 和 V2 均检查页面切换，V2 覆盖待机、授权、识别提示、人员、记录筛选、三列自检、ETH、Wi-Fi 和对讲。引导图像素已回读，U-Boot、两版引导帧及内核启动显示均完成目标文件编译。该目录只包含应用及预览。另见[晴屿整机烧录包](#ky50-qingyu-usb)。需后续在板上核对冷启动接屏、触摸、画面源切换、识别框跟随、实物唤醒及双向通话。
+
+<a id="ky50-qingyu-usb"></a>
+
+## 22. 晴屿 V2-01 默认版 · V2026122702 电脑 USB 烧录包
+
+[完整 ZIP](../../../install/ky50_k13_k15_ui_v2_2026122702/ky50_k13_k15_ui_v2_2026122702_USB.zip) · [SHA-256](../../../install/ky50_k13_k15_ui_v2_2026122702/ky50_k13_k15_ui_v2_2026122702_USB.zip.sha256)
+
+适用 CV1842HP 五寸 K13/K15 SPI NAND。应用和 U-Boot 均默认 V2。UI 开关仍独立于板型和算法，整包显式启用人脸、掌静脉、指纹、对讲及 P12 按键输入，保留原授权流程。J7 可选，本包 CFG 预置 `swapped`，只在确认 MCLK/PCLK 已交叉改线的板上接入指纹头。测试签名体系沿用上一版，量产前更换。
+
+**先备份本机授权、注册数据及配置。** 电脑整包会覆盖 SYSTEM、CFG、DATA。拔下 U 盘，解压 ZIP，运行与 `partition_spinand.xml` 同目录的 `flash_cv184x.bat`。烧完拔掉烧录线，断电后重新上电。进入「管理 → 系统设置 → 设备信息」核对晴屿 V2-01 和固件 V2026122702。
+
+### 22.1 增量构建
+
+以下步骤用于已配置的本工作区，复用关闭小核 UART1 控制台、P12 修复和现有内存布局。若从其他配置切换，先按 SDK 的完整构建流程准备内核配置、依赖和驱动。先在 SDK 根目录执行。
+
+```bash
+umask 0022
+unset KY50_UI_VERSION
+source build/envsetup_soc.sh
+CHIP=cv1842hp BOARD=wevb_0014a_spinand cvi_setup_env
+export KY50_EARLY_DISPLAY=1 KY50_LCD_RST_K13=1 KY50_RECOVERY=1 KY50_P12_INPUT=1
+_build_uboot_env
+_build_opensbi_env
+set -e
+make -C "$BUILD_PATH" NPROC=6 u-boot-build
+make -C "$BUILD_PATH" -o u-boot-build -o rtt -o memory-map -o "$FSBL_PATH/build/cvipart.h" NPROC=6 fsbl-build
+_build_kernel_env
+ko="$KERNEL_PATH/$KERNEL_OUTPUT_FOLDER"
+grep -Fx CONFIG_KY50_EARLY_DISPLAY=y "$ko/.config"
+tag=$(git -C "$KERNEL_PATH" describe --exact-match HEAD 2>/dev/null || true)
+make LOCALVERSION="-tag-$tag" -C "$ko" -j6 ARCH=arm CROSS_COMPILE="$CROSS_COMPILE" Image
+cp "$ko/arch/arm/boot/Image" "$RAMDISK_PATH/$RAMDISK_OUTPUT_FOLDER/Image"
+pack_boot
+```
+
+直接构建 Image 时沿用 SDK 的 LOCALVERSION，核对 `include/config/kernel.release` 和驱动 vermagic。必须同步 ramdisk 工作目录的 Image，否则 `pack_boot` 会把上次内核装进新 FIT。[打包器](upgrade/release.py) 在默认 V2 构建时只从 SDK 输出目录取新 BOOT，校验晴屿标识、编译出的 Image 和原九分区底包的设备树。其余资源沿用 KY50 底包。显式指定其他 `--base` 目录时从该目录取 BOOT。后续 U 盘升级也使用相同 BOOT 选择逻辑。
+
+在应用目录执行下列命令。示例版本已发布，重新发布时使用更高的版本号和空目录。
+
+本版沿用 V2026122701 配套的 VI、音频及 P12 驱动。`make … all` 只构建应用和辅助程序。若驱动源码变更或缺少模块，在下面定义好 `flags` 后、打包前执行 `make -j6 TARGET=board "${flags[@]}" ky50-vi kernel` 和 `make -j6 -C ../ky50_audio module`。用 `strings kernel/ky50_io.ko | grep -Fx ky50_p12=input` 确认 P12 常驻输入已编入。若内核 ABI 变化，还需按 SDK 流程重建底包中的其他内核模块。
+
+```bash
+flags=(KY50_LCD_RST_K13=1 KY50_WIFI_EN_K15=1 KY50_P12_INPUT=1
+       KY50_ENABLE_FACE=1 KY50_ENABLE_PALM=1 KY50_ENABLE_FINGERPRINT=1 KY50_SHOW_PALM_ANGLES=0)
+make -j6 TARGET=board "${flags[@]}" all
+grep -Fx '#define KY50_UI_VERSION 2' build/board/ky50_features.h
+old=ky50_k13_k15_sip_2026122701
+version=2026122702
+out=../../../install/ky50_k13_k15_ui_v2_$version
+python3 -B upgrade/release.py --factory-only \
+  --root-hash ../../../../.ky50-signing/ky50-k13-k15-root.crypt \
+  --key ../../../../.ky50-signing/ky50-k13-k15-dev.pem \
+  --recovery "../../../install/$old/$old/recovery.spinand" \
+  --version "$version" --output "$out"
+(cd "$out" && sha256sum -c *.sha256 && unzip -tq *_USB.zip)
+```
+
+### 22.2 本版核对结果
+
+- 主机未指定 UI 版本，实际输出 V2。K13/K15 主机测试通过 100 轮页面切换及自检、授权、待机、人员、网络和对讲等回归。
+- ZIP 共 44,086,582 字节，SHA-256 为 `ab34d67a58265ae3a8df303f115d68813337cb108cf9d9c56b8997b6fdbb4d7b`。解包校验内外摘要、CIMG、分区容量、两份 FIP 和晴屿引导帧，解压 BOOT 后内核与新 Image 一致。设备树与 V2026122701 一致。
+- 解包还原 ROOTFS 后，和 V2026122701 的文件差异限于主程序、两个升级程序和版本文件。主程序与第 21 节的 V2 板端程序逐字节相同。VI、AI、AO、P12 驱动、登录配置、独立 RECOVERY 与分区表保持不变。
+- 未烧录实板。待检查冷启动进度条、接屏、RGB/IR 预览、识别、触摸、待机唤醒及对讲。确认开门继电器可以安全动作后，再进入「管理 → 系统设置 → 硬件自检」验证。
+
+<a id="ky50-qingyu-check"></a>
+
+### 22.3 烧录后核对版本与启动日志
+
+以下命令在板端执行，只读取版本、文件摘要和日志。[run.sh](run.sh) 会把烧录版和 NFS 调试版都复制到 `/tmp/ky50-ui/ky50_ui` 运行。用 `/proc/<pid>/exe` 读取实际运行的程序，和固件内文件逐一比对摘要。
+
+```sh
+cat /etc/ky50-version
+sha256sum /system/ky50-ui/ky50_ui
+for pid in $(pidof ky50_ui); do
+    readlink "/proc/$pid/exe"
+    sha256sum "/proc/$pid/exe"
+done
+grep -E 'KY50 UI V|STARTUP (first_ui_ms|home_ms)|SOURCE DVP unavailable' /tmp/ky50-ui-boot.log
+dmesg | grep -E 'continuing ST7102 boot animation|display handed to ky50_ui'
+```
+
+本次从 ROOTFS 回读的版本为 `2026122702`，`/system/ky50-ui/ky50_ui` 的 SHA-256 为 `ec728f886bb110262a23eb32e988e1a9f6c7be5769066e4031b85ea4b709b598`，与第 21 节去掉调试符号的 V2 文件一致。若只有固件内文件匹配，检查是否启动了其他调试程序。若没有进程摘要，先查启动日志，确认应用是否已退出。
+
+[启动脚本](firmware-init.sh)只保留应用启动日志的前 64 KiB。`first_ui_ms` 和 `home_ms` 记录应用提交首帧和首页时的单调时钟读数，两者相减可估算应用启动页持续时间。测量上电到首帧的时间需观察实屏并对照 U-Boot 串口日志。逐阶段的判断方法见[主记录第 36 节](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-qingyu-v2)。

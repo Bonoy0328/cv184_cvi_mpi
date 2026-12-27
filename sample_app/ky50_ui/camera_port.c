@@ -37,7 +37,15 @@ static struct {
 	ALG_LIB_S ae_lib, awb_lib;
 } state[2];
 
-#define TRY(call) do { int result = (call); if (result) { \
+/* Diagnostic mode is opt-in: leave the last attempted MPI call visible on UART. */
+static int camera_trace;
+static void camera_step(const char *name)
+{
+	fprintf(stderr,"KY50 CAM %s\n",name);
+	if(camera_trace>1) usleep(100000);
+}
+#define TRY(call) do { if (camera_trace) camera_step(#call); \
+    int result = (call); if (result) { \
 	fprintf(stderr, "%s failed: %#x (line %d)\n", #call, result, __LINE__); return -1; \
 } } while (0)
 
@@ -101,6 +109,8 @@ int media_ir_sample(const VIDEO_FRAME_INFO_S *frame,IrExposureSample *sample)
 
 int media_system_start(void)
 {
+	const char *trace=getenv("KY50_CAMERA_TRACE");
+	camera_trace=trace?atoi(trace):0;
 	TRY(CVI_SYS_Init()); system_up = 1;
 	VI_VPSS_MODE_S mode = {0};
 	for (int i = 0; i < VI_MAX_PIPE_NUM; ++i) mode.aenMode[i] = VI_OFFLINE_VPSS_OFFLINE;
@@ -118,6 +128,13 @@ int media_system_start(void)
 static int pipeline_start(void)
 {
 	TRY(sensor_board_prepare());
+	/* cif_release() does not clear link[].is_on. Reset *all* KY50 RX
+	 * links (including a failed DVP probe) before configuring either CSI.
+	 * cif_reset_mipi checks all_links_off BEFORE clearing the current
+	 * link, hence the first subsequent reset below also resets the PHY. */
+	TRY(CVI_MIPI_SetMipiReset(2, 1));
+	TRY(CVI_MIPI_SetMipiReset(0, 1));
+	TRY(CVI_MIPI_SetMipiReset(1, 1));
 	TRY(sns->pfnExpSensorCb(&expfn));
 	for (int i = 0; i < cameras; ++i) {
 		int rgb = physical[i];
@@ -169,11 +186,17 @@ static int pipeline_start(void)
 		TRY(CVI_VI_SetDevAttr(i, &dev));
 		TRY(CVI_VI_SetDevBindAttr(i, &bind));
 		TRY(CVI_VI_EnableDev(i)); state[i].dev = 1;
+	}
+	/* Follow sample_sensor: finish device binding before any FE starts,
+	 * then bring up both pipes before attaching either ISP. */
+	for (int i = 0; i < cameras; ++i) {
 		VI_PIPE_ATTR_S pipe = {.u32MaxW = 1920, .u32MaxH = 1080,
 			.enPixFmt = PIXEL_FORMAT_RGB_BAYER_12BPP, .enBitWidth = DATA_BITWIDTH_12,
 			.stFrameRate = {-1,-1}, .bNrEn = CVI_TRUE, .enCompressMode = COMPRESS_MODE_NONE};
 		TRY(CVI_VI_CreatePipe(i, &pipe)); state[i].pipe = 1;
 		TRY(CVI_VI_StartPipe(i)); state[i].started = 1;
+	}
+	for (int i = 0; i < cameras; ++i) {
 		TRY(CVI_AE_Register(i, &state[i].ae_lib)); state[i].ae = 1;
 		TRY(CVI_AWB_Register(i, &state[i].awb_lib)); state[i].awb = 1;
 		ISP_BIND_ATTR_S ispbind = {.stAeLib = state[i].ae_lib, .stAwbLib = state[i].awb_lib};
@@ -198,11 +221,18 @@ static int pipeline_start(void)
 		++thread_up;
 	}
 	for (int i = 0; i < cameras; ++i) {
+		if(camera_trace)camera_step(i?"sensor_init RGB":"sensor_init IR");
 		expfn.pfn_cmos_sensor_init(i);
+	}
+	/* Program both sensors on I2C3 before VI starts runtime exposure
+	 * updates on that same bus. Bring the channels up back to back. */
+	for (int i = 0; i < cameras; ++i) {
 		VI_CHN_ATTR_S channel = {.stSize = {1920,1080}, .enPixelFormat = PIXEL_FORMAT_NV21,
 			.enDynamicRange = DYNAMIC_RANGE_SDR8, .enVideoFormat = VIDEO_FORMAT_LINEAR,
 			.enCompressMode = COMPRESS_MODE_NONE, .u32Depth = 2, .u32BindVbPool = (unsigned int)-1};
 		TRY(CVI_VI_SetChnAttr(i, 0, &channel));
+	}
+	for (int i = 0; i < cameras; ++i) {
 		TRY(CVI_VI_EnableChn(i, 0)); state[i].channel = 1;
 	}
 	return 0;
@@ -212,7 +242,9 @@ static void pipeline_stop(void)
 {
 	for (int i = cameras - 1; i >= 0; --i) {
 		if (state[i].channel) CVI_VI_DisableChn(i, 0);
-		if (state[i].registered && state[i].clock) sns->pfnStandby(i);
+		/* VI_SDK_STOP_PIPE is a no-op on CV184X. Keep BOTH sensors
+		 * streaming through DisableDev: vi_csi_stop_streaming waits for
+		 * the last frame end before releasing CSI buffers. */
 		if (state[i].started) CVI_VI_StopPipe(i);
 	}
 	for (int i = 0; i < cameras; ++i) if (state[i].isp) CVI_ISP_Exit(i);
@@ -223,7 +255,14 @@ static void pipeline_stop(void)
 		if (state[i].awb) CVI_AWB_UnRegister(i, &state[i].awb_lib);
 		if (state[i].pipe) CVI_VI_DestroyPipe(i);
 		if (state[i].dev) CVI_VI_DisableDev(i);
-		if (state[i].clock) CVI_MIPI_SetSensorClock(physical[i] ? 0 : 1, 0);
+	}
+	if (sensor_reset_fd >= 0) sensor_reset_set(0, 0);
+	for (int i = cameras - 1; i >= 0; --i) {
+		if (state[i].clock) {
+			int mac = physical[i] ? 0 : 1;
+			CVI_MIPI_SetMipiReset(mac, 1);
+			CVI_MIPI_SetSensorClock(mac, 0);
+		}
 	}
 	sensor_board_release();
 	memset(state,0,sizeof(state));thread_up=0;

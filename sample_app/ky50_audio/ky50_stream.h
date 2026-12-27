@@ -12,4 +12,9 @@ struct ky50_stream_stats {
 };
 #define KY50_STREAM_START _IO('K', 0x50)
 #define KY50_STREAM_DRAIN _IOR('K', 0x51, struct ky50_stream_stats)
+/* K13 duplex session. The kernel hard limit outlives the 180 s call timer
+ * slightly, and does not change the factory recording or TTS limits. */
+#define KY50_CALL_SECONDS 180
+#define KY50_CALL_INPUT  _IO('K', 0x52)
+#define KY50_CALL_OUTPUT _IO('K', 0x53)
 #endif

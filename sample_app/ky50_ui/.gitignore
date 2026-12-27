@@ -12,3 +12,4 @@ kernel/Module.symvers
 kernel/modules.order
 kernel/.tmp_versions/
 rtsp_check
+camera_restart_check

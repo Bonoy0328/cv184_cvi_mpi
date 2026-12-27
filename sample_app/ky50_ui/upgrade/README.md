@@ -1,5 +1,7 @@
 # KY50 五寸 K13/K15 单系统 U 盘升级
 
+**V2026122702 起默认晴屿 V2-01。** [当前电脑 USB 整包和构建步骤](../DEVELOPMENT.md#ky50-qingyu-usb)包含新引导帧与 Linux 进度条。晴屿进入「管理 → U 盘工具 → 固件升级」。下文显式选择 V1 的命令用于复现旧版。默认 V2 打包使用 SDK 重建的 BOOT，并核对设备树与原底包一致。
+
 从 V2026122307 开始，正常升级由内存程序在当前 Linux 内核下写入并校验，完成后重启一次。安装顺序、关键日志和后续出包请先看 [在线升级说明](ONLINE.md)。下文的两次重启流程适用于 fix2 旧系统及独立 Recovery。
 
 适用于 CV1842HP、256 MiB SPI NAND、2 KiB 页、128 KiB 擦除块的测试板。LCD_RST 接 K13，Wi-Fi 使能接 K15。沿用三项识别、授权、J6 交给 Linux、SD0 禁用、指纹头可选的常规版本。
@@ -52,11 +54,12 @@
 ```bash
 source build/envsetup_soc.sh
 CHIP=cv1842hp BOARD=wevb_0014a_spinand cvi_setup_env
-export KY50_EARLY_DISPLAY=1 KY50_LCD_RST_K13=1 KY50_RECOVERY=1
+export KY50_EARLY_DISPLAY=1 KY50_LCD_RST_K13=1 KY50_RECOVERY=1 KY50_P12_INPUT=1 KY50_UI_VERSION=1
 build_uboot
 cd cvi_mpi/sample_app/ky50_ui
-make -j6 TARGET=board KY50_LCD_RST_K13=1 KY50_WIFI_EN_K15=1 \
-  KY50_ENABLE_FACE=1 KY50_ENABLE_PALM=1 KY50_ENABLE_FINGERPRINT=1
+make -j6 TARGET=board KY50_LCD_RST_K13=1 KY50_WIFI_EN_K15=1 KY50_P12_INPUT=1 KY50_UI_VERSION=1 \
+  KY50_ENABLE_FACE=1 KY50_ENABLE_PALM=1 KY50_ENABLE_FINGERPRINT=1 ky50_ui ky50-vi kernel
+make -j6 -C ../ky50_audio module
 KEY=../../../../.ky50-signing/ky50-k13-k15-dev.pem
 python3 upgrade/release.py --key "$KEY" --first 2026122311 --version 2026122312 \
   --output ../../../install/ky50-recovery-build
@@ -73,7 +76,9 @@ python3 upgrade/release.py --key "$KEY" --version 2026122309 \
   --recovery "$BASE/recovery.spinand" --output ../../../install/ky50-release-2026122309
 ```
 
-打包脚本默认使用 20261223 串口和 USB Host 版作底包，仅替换主应用和升级文件。若要发布其他内核、驱动、模型或资源，先准备匹配的九分区底包，明确传入 `--base` 并核对所在硬件及恢复 ABI。不要直接用通用 SDK 输出目录覆盖 KY50 资源。构建依赖 Python cryptography、Pillow、Noto CJK 字体、cpio、squashfs-tools、SDK 的 mkimage、dumpimage、ubinize 和交叉工具链。
+打包脚本默认使用 20261223 串口和 USB Host 版作九分区底包。除主程序和升级文件外，[release.py](release.py) 的 `RUNTIME` 会将 `run.sh`、J19 驱动、VI 热启动修复、AI 1.1 和 AO 2.1 写入 ROOTFS 并回读核对。电脑整包还带有 `tools/sip_desk.py`。制作前先编译对应驱动，核对版本，避免回退到旧的采集或录放音接口。V1 的复现命令和验收范围见[对讲烧录版](../DEVELOPMENT.md#ky50-sip-usb)。
+
+若要发布其他内核、驱动、模型或资源，先准备匹配的九分区底包，明确传入 `--base` 并核对所在硬件及恢复 ABI。不要直接用通用 SDK 输出目录覆盖 KY50 资源。构建依赖 Python cryptography、Pillow、Noto CJK 字体、cpio、squashfs-tools、SDK 的 mkimage、dumpimage、ubinize 和交叉工具链。
 
 ## 2026-12-23 首次实板升级在 0% 处崩溃
 

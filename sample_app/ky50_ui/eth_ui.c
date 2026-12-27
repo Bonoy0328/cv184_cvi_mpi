@@ -163,14 +163,7 @@ void eth_ui_open(lv_obj_t *root)
     theme_icon(info,&art_tile_network,218,60,ACCENT);
     theme_text(info,"自动获取",0,110,436,&ky50_font_24,TEXT);
     description=theme_text(info,"",0,160,436,&ky50_font_20,MUTED);
-    keypad=theme_box(root,22,510,436,242,BG,0,0);
-    const char *keys="123456789.0<";
-    for(int i=0;i<12;i++) {
-        lv_obj_t *button=theme_button(keypad,(i%3)*148,(i/3)*62,140,56,key_click,keys[i]);
-        char text[]={keys[i],0};
-        if(keys[i]=='.')theme_box(button,66,29,8,8,TEXT,255,4);
-        else theme_key(button,text,keys[i]=='<');
-    }
+    keypad=theme_ip_keypad(root,key_click);
     save_button=theme_button(root,22,772,436,64,save_click,0);
     theme_primary(save_button);
     theme_text(save_button,"保存并应用",0,16,436,&ky50_font_24,TEXT);

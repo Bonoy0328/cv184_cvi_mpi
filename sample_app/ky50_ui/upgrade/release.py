@@ -29,6 +29,16 @@ BASE = SDK/'install/ky50_ui_cv1842hp_spinand_20261223_r7_k13_k15_uart_usb'
 ROOT_HASH = SDK.parent/'.ky50-signing/ky50-k13-k15-root.crypt'
 LAYOUT = [('fip',2560),('BOOT',8192),('MISC',384),('ENV',128),('ENV_BAK',128),
           ('ROOTFS',71680),('SYSTEM',20480),('CFG',4096),('DATA',4096)]
+# release.py starts from the UART/USB image, bypassing make firmware-install.
+# Keep the stream ABI and the two-camera restart fix with their user space.
+AUDIO = UI.parent/'ky50_audio/build/module'
+RUNTIME = {
+    'system/ky50-ui/run.sh': (UI/'run.sh', b'/sys/module/ky50_ai/version'),
+    'system/ky50-ui/ky50_io.ko': (UI/'kernel/ky50_io.ko', b'version=2.0\0'),
+    'system/ky50-ui/spk/ky50_ai.ko': (AUDIO/'ky50_ai.ko', b'version=1.1\0'),
+    'system/ky50-ui/spk/ky50_ao.ko': (AUDIO/'ky50_ao.ko', b'version=2.1\0'),
+    'system/ko/cv184x_vi.ko': (SDK/'osdrv/interdrv/vi/cv184x_vi.ko', b'WDMA3 stalled: masked repeated frame_err'),
+}
 
 
 def run(*args, **kw):
@@ -184,7 +194,7 @@ def make_root(work,root,version,rec):
     check(squash(ubi).startswith((d/'root.sqsh').read_bytes()),'UBI readback')
     run('unsquashfs','-d',d/'verify',d/'root.sqsh',stdout=sp.DEVNULL)
     for file in ('etc/ky50-version','etc/shadow','etc/inittab','sbin/ky50-unmount','system/ky50-ui/ky50_ram_init',
-                 'system/ky50-ui/ky50_update','system/ky50-ui/ky50_ui'):
+                 'system/ky50-ui/ky50_update','system/ky50-ui/ky50_ui',*RUNTIME):
         check((d/'verify'/file).read_bytes()==(root/file).read_bytes(),file)
     return ubi
 
@@ -202,6 +212,33 @@ def verify_fip(fip,uboot,rtt):
     check(loader.decompress(fip[marker+28:])==uboot[32:] and loader.eof,'Stale FIP loader')
 
 
+def stage_boot(work,base,v2):
+    # The UART/USB base predates the Qingyu progress bar. Use the paired
+    # kernel for both factory and field images, keeping the KY50 device tree.
+    source=SOC if v2 and base==BASE else base
+    image=work/'boot.cimg'
+    shutil.copyfile(source/'boot.spinand',image)
+    boot=raw(image)
+    (work/'boot.spinand').write_bytes(boot)
+    if v2:
+        hdr=image.read_bytes()[:92]
+        check(hdr[24:56].rstrip(b'\0')==b'BOOT' and struct.unpack_from('<I',hdr,72)[0]==0x280000
+              and len(boot)<=8192*1024,'Unexpected KY50 BOOT layout')
+        for i,target in enumerate(('check.lzma','check.dtb')):
+            run(UT/'dumpimage','-T','flat_dt','-p',i,'-o',work/target,work/'boot.spinand',stdout=sp.DEVNULL)
+        kernel=lzma.decompress((work/'check.lzma').read_bytes())
+        check(b'QY01' in kernel and b'continuing ST7102 boot animation' in kernel,
+              'Build the Qingyu startup driver and run pack_boot first')
+        if source==SOC:
+            check(kernel==(SDK/'linux_5.10/build'/NAME/'arch/arm/boot/Image').read_bytes(),
+                  'Stale kernel in SDK BOOT, run pack_boot')
+            (work/'baseline.itb').write_bytes(raw(base/'boot.spinand'))
+            run(UT/'dumpimage','-T','flat_dt','-p',1,'-o',work/'baseline.dtb',work/'baseline.itb',stdout=sp.DEVNULL)
+            check((work/'check.dtb').read_bytes()==(work/'baseline.dtb').read_bytes(),
+                  'SDK BOOT device tree differs from the KY50 base')
+    return boot
+
+
 def factory(work,base,version,rec,ubi,dest):
     check(len(rec)<=6*1024**2,'Recovery too large')
     p12=b'ky50_p12=input\0' in (work/'root/system/ky50-ui/ky50_io.ko').read_bytes()
@@ -209,11 +246,15 @@ def factory(work,base,version,rec,ubi,dest):
     p12_fix=p12 and rtc78 in (SOC/'fip.bin').read_bytes()[:86016]
     features=(UI/'build/board/ky50_features.h').read_text().splitlines()
     v2='#define KY50_UI_VERSION 2' in features
-    check((b'KY50 UI V2' if v2 else b'KY50 UI V1') in
-          (work/'root/system/ky50-ui/ky50_ui').read_bytes(), 'Application UI generation mismatch')
+    app=(work/'root/system/ky50-ui/ky50_ui').read_bytes()
+    check((b'KY50 UI V2' if v2 else b'KY50 UI V1') in app,'Application UI generation mismatch')
+    sip=b'SIP INVITE sent video=' in app and b'enabled=%d volume=%d' in app
     if v2:
         check(p12_fix, 'K13/K15 V2 release requires the P12 input fix')
         dest=dest.with_name(dest.name.replace('k13_k15_online_', 'k13_k15_ui_v2_'))
+    elif sip:
+        check(p12_fix, 'K13/K15 SIP release requires the P12 input fix')
+        dest=dest.with_name(dest.name.replace('k13_k15_online_', 'k13_k15_sip_'))
     elif p12_fix:
         dest=dest.with_name(dest.name.replace('k13_k15_online_', 'k13_k15_p12_fix_'))
     elif p12:
@@ -224,7 +265,8 @@ def factory(work,base,version,rec,ubi,dest):
         ET.SubElement(xml.getroot(),'partition',label=name,size_in_kb=str(kb),readonly='false',
                       file=name.lower()+'.spinand',mountpoint='',type='')
     xml.write(dest/'partition_spinand.xml',encoding='utf-8',xml_declaration=True)
-    for file in ('boot.spinand','cfg.spinand','data.spinand','system.spinand','flash_cv184x.bat'):
+    shutil.copyfile(work/'boot.cimg',dest/'boot.spinand')
+    for file in ('cfg.spinand','data.spinand','system.spinand','flash_cv184x.bat'):
         shutil.copy(base/file,dest)
     shutil.copytree(base/'tools',dest/'tools')
     rtt=(SDK/'rt-thread/bsp/cvitek/c906_little/rtthread.bin').read_bytes()
@@ -261,7 +303,18 @@ def factory(work,base,version,rec,ubi,dest):
     if v2:
         notes=notes.replace('菜单 → U盘功能','管理 → U 盘工具 → 固件升级')
         notes=notes.replace('菜单 → 高级设置 → 工厂测试','管理 → 系统设置 → 硬件自检')
-        notes+='\n界面 V2，开机后进入实时预览，首页空闲 60 秒进入待机。\n'
+        notes+='\n晴屿 V2-01，开机后进入实时预览，首页空闲 60 秒进入待机。\n'
+    if sip:
+        menu='管理 → 通信设置' if v2 else '菜单 → 通讯设置'
+        notes+=('\n可视对讲（仅用于可信局域网）\n'
+                f'{menu} → 可视对讲，可修改开关、接听 IP、SIP 端口、分机号和通话音量。\n'
+                '默认开启，1001@192.168.31.57:5060，音量 4 档。保存后下次呼叫生效。\n'
+                '首页按门铃呼叫，工厂门铃测试仍只控制本地输出。无远程开锁功能。\n'
+                '接听端请使用 Ubuntu 图形桌面，准备 Python 3.8～3.12、python3-gi、GTK 3、ffplay、parec 和 paplay。\n'
+                '在解压目录执行下列命令，将 --bind 和 --board 分别改为电脑和门口机的实际 IPv4 地址。\n'
+                'python3 -B tools/sip_desk.py --bind 192.168.31.57 --board 192.168.31.83\n'
+                '电脑显示等待窗口后再按门铃，点接听后启用电脑麦克风。修改接听端口时同步加上 --port 参数。\n')
+        shutil.copyfile(UI/'tools/sip_desk.py',dest/'tools/sip_desk.py')
     (dest/'README.txt').write_text(notes.replace('\n','\r\n'),encoding='utf-8-sig')
     names=sorted(x.relative_to(dest).as_posix() for x in dest.rglob('*') if x.is_file())
     (dest/'SHA256SUMS').write_text(''.join(digest((dest/n).read_bytes()).hex()+'  '+n+'\n' for n in names))
@@ -306,8 +359,8 @@ def main():
     with tempfile.TemporaryDirectory(dir=WORK) as temp:
         w=Path(temp)
         (w/'trust.h').write_text('static const unsigned char ky_public_key[32]='+cbytes(public_key(key))+';\n')
-        boot=raw(base/'boot.spinand')
-        (w/'boot.spinand').write_bytes(boot)
+        v2='#define KY50_UI_VERSION 2' in (UI/'build/board/ky50_features.h').read_text().splitlines()
+        boot=stage_boot(w,base,v2)
         (w/'old.sqsh').write_bytes(squash(raw(base/'rootfs.spinand')))
         root=w/'root'
         run('unsquashfs','-d',root,w/'old.sqsh',stdout=sp.DEVNULL)
@@ -316,10 +369,10 @@ def main():
         else:
             print('WARNING: retaining the root password from the base image')
         run(ARM+'strip','-o',root/'system/ky50-ui/ky50_ui',UI/'ky50_ui')
-        # The original nine-partition base predates the J19 bell ioctls.
-        io_module=UI/'kernel/ky50_io.ko'
-        check(b'version=2.0\0' in io_module.read_bytes(),'Rebuild the KY50 J19 driver with make kernel')
-        shutil.copyfile(io_module,root/'system/ky50-ui/ky50_io.ko')
+        for target,(src,marker) in RUNTIME.items():
+            check(marker in src.read_bytes(),'Missing driver update, rebuild '+str(src))
+            shutil.copyfile(src,root/target)
+        (root/'system/ky50-ui/run.sh').chmod(0o755)
         if args.first or args.factory_only:
             uboot=(UB/'build'/NAME/'u-boot.bin').read_bytes()
             check(b'cvi_update || ky50_boot' in uboot and b'8192K(RECOVERY),1024K(UPSTATE)' in uboot,

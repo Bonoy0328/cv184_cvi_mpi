@@ -7,6 +7,7 @@
 #include "user_ui.h"
 #include "ui_theme.h"
 #include "eth_ui.h"
+#include "sip_ui.h"
 #include "wlan.h"
 #include "wlan_ui.h"
 #include "factory_wifi.h"
@@ -342,6 +343,7 @@ static void hide_toast(lv_timer_t *timer)
 static void bell(lv_event_t *e)
 {
     (void)e;
+    if(KY50_LCD_RST_K13){ui_show(UI_BELL,0);return;}
     if(!toast) {
         toast=theme_text(root,"",112,642,256,&ky50_font_20,TEXT);
         lv_obj_set_style_bg_color(toast,lv_color_hex(HEADER),0);
@@ -446,6 +448,61 @@ static void io_action(lv_event_t *e)
     if(pending_action)return;
     if(action==UI_ACTION_BELL)ui_factory_status("门铃输出  J19  12 脚 BL+   14 脚 BL-");
     pending_action=action==UI_ACTION_WG26 && wg34 ? UI_ACTION_WG34 : action;
+}
+
+static lv_obj_t *call_title,*call_detail,*call_mic,*call_mic_label,*call_level,*call_end;
+static void intercom_page(void)
+{
+    lv_obj_t *bar=theme_box(root,14,20,452,106,HEADER,234,22);
+    theme_icon(bar,&art_bell,54,53,ACCENT);
+    call_title=theme_text(bar,"正在呼叫",100,16,328,&ky50_font_24,TEXT);
+    call_detail=theme_text(bar,"可视对讲",100,59,328,&ky50_font_20,MUTED);
+    lv_obj_t *ctrl=theme_box(root,14,654,452,180,HEADER,239,22);
+    call_mic=theme_button(ctrl,14,14,134,64,io_action,UI_ACTION_MUTE);
+    call_mic_label=theme_text(call_mic,"静音",0,18,134,&ky50_font_20,TEXT);
+    lv_obj_t *down=theme_button(ctrl,166,14,68,64,io_action,UI_ACTION_QUIETER);
+    theme_text(down,"-",0,15,68,&ky50_font_24,TEXT);
+    call_level=theme_text(ctrl,"音量 4",234,32,136,&ky50_font_20,TEXT);
+    lv_obj_t *up=theme_button(ctrl,370,14,68,64,io_action,UI_ACTION_LOUDER);
+    theme_text(up,"+",0,15,68,&ky50_font_24,TEXT);
+    lv_obj_t *end=theme_button(ctrl,14,92,424,74,io_action,UI_ACTION_HANGUP);
+    lv_obj_set_style_bg_color(end,lv_color_hex(0xcc3849),LV_PART_MAIN);
+    call_end=theme_text(end,"取消呼叫",0,20,424,&ky50_font_24,0xffffff);
+}
+
+void ui_call_update(struct call_view v)
+{
+    if(page!=UI_BELL||!KY50_LCD_RST_K13)return;
+    static const char *const title[]={
+        "可视对讲","正在呼叫","等待接听","视频通话中","语音通话中","正在挂断",
+        "通话结束","对方忙","对方拒绝","无人接听","网络连接失败","音视频异常",
+        "对讲配置无效","对讲暂不可用","对讲已关闭"
+    };
+#if KY50_UI_VERSION == 2
+    if(gate_current()==GATE_BELL){
+        if(v.state!=CALL_ACTIVE && v.state!=CALL_AUDIO){
+            lv_obj_t *label=qy_node(7);
+            lv_obj_set_pos(label,16,405);lv_obj_set_width(label,448);
+            lv_label_set_text(label,title[v.state]);
+            lv_label_set_text(qy_node(8),v.state>=CALL_ENDED?"":"请稍候");
+            lv_label_set_text(qy_node(10),v.state>=CALL_ENDED?"即将返回首页":
+                v.state==CALL_RINGING?"正在等待室内响应":"可视对讲");
+            lv_label_set_text(qy_node(13),v.state>=CALL_ENDED?"返回首页":"取消呼叫");
+            return;
+        }
+        /* Change the presentation without leaving UI_BELL or redialling. */
+        gate_destroy();
+        intercom_page();
+    }
+#endif
+    lv_label_set_text(call_title,title[v.state]);
+    if(v.state==CALL_ACTIVE||v.state==CALL_AUDIO)
+        lv_label_set_text_fmt(call_detail,"%02u:%02u   %s",v.seconds/60,v.seconds%60,v.muted?"麦克风已静音":"麦克风已开启");
+    else lv_label_set_text(call_detail,v.state>=CALL_ENDED?"即将返回首页":"可视对讲");
+    lv_label_set_text(call_mic_label,v.muted?"取消静音":"静音");
+    theme_choice(call_mic,v.muted);
+    lv_label_set_text_fmt(call_level,"音量 %d",v.level);
+    lv_label_set_text(call_end,v.state>=CALL_ENDED?"返回":v.state<CALL_ACTIVE?"取消呼叫":"挂断");
 }
 
 static void rtc_test_page(void)
@@ -930,6 +987,20 @@ static void next_color(lv_event_t *e)
         ui_show(UI_FACTORY,0);ui_factory_status("屏幕测试完成");
     } else lv_obj_set_style_bg_color(root,lv_color_hex(test_colors[screen_color]),0);
 }
+#if KY50_UI_VERSION == 2
+void v2_pin_key(const char *key)
+{
+    size_t n=strlen(input);
+    if(!strcmp(key,"ok"))memset(input,0,sizeof input);
+    else if(!strcmp(key,"del")){if(n)input[n-1]=0;}
+    else if(n<6 && key[0]>='0' && key[0]<='9' && !key[1])input[n]=key[0];
+    gate_pin_length(strlen(input));
+}
+void v2_cancel_call(void)
+{
+    pending_action=UI_ACTION_HANGUP;
+}
+#else
 static void key(lv_event_t *e)
 {
     int k=(int)(intptr_t)lv_event_get_user_data(e); size_t n=strlen(input);
@@ -937,8 +1008,9 @@ static void key(lv_event_t *e)
     else if(k==11) { if(n) input[n-1]=0; }
     else if(n<sizeof(input)-1) { input[n]='0'+k; input[n+1]=0; }
     lv_label_set_text(input_label,*input?input:"请输入数字");
-    lv_obj_set_style_text_color(input_label,lv_color_hex(KY50_UI_VERSION==2?0xffffff:*input?TEXT:MUTED),0);
+    lv_obj_set_style_text_color(input_label,lv_color_hex(*input?TEXT:MUTED),0);
 }
+#endif
 void ui_palm_angles(const HandOverlay *hand)
 {
     if(!KY50_ENABLE_PALM||!KY50_SHOW_PALM_ANGLES)return;
@@ -1008,10 +1080,13 @@ void ui_show(enum ui_page next,int feature)
     lv_obj_remove_event_cb(root,next_color);
     lv_obj_clean(root);page=next;last_second=(time_t)-1;link_state=-2;camera_state=-1;
     lv_obj_set_clickable(root,false);
-    int video=page==UI_HOME||page==UI_CAMERA_PREVIEW||page==UI_FACE_IR_CALIBRATE||page==UI_PALM_ENROLL;
+    int video=(KY50_LCD_RST_K13&&page==UI_BELL)||page==UI_HOME||page==UI_CAMERA_PREVIEW||page==UI_FACE_IR_CALIBRATE||page==UI_PALM_ENROLL;
     lv_obj_set_style_bg_color(root,lv_color_hex(BG),0);
     lv_obj_set_style_bg_opa(root,video?0:255,0);
-#if KY50_UI_VERSION == 2
+#if KY50_UI_VERSION == 1
+    if(KY50_LCD_RST_K13&&page==UI_BELL){intercom_page();return;}
+#else
+    if(previous==UI_INPUT || page==UI_INPUT)memset(input,0,sizeof input);
     if(v2_build(root,page,previous,last_clock)) {
         if(page==UI_BOOT)boot_start=ui_monotonic_ms();
         if(page==UI_HOME)show_license();
@@ -1081,32 +1156,18 @@ void ui_show(enum ui_page next,int feature)
             lv_obj_t *caption=theme_text(bt,names[i],0,92,210,&ky50_font_24,TEXT);
             lv_obj_set_style_text_letter_space(caption,1,0);
         }
+#if KY50_UI_VERSION == 1
     } else if(page==UI_INPUT) {
-#if KY50_UI_VERSION == 2
-        heading("密码",UI_HOME);input[0]=0;
-        lv_obj_set_style_bg_color(root,lv_color_hex(0x06152e),0);
-        input_label=theme_text(root,"请输入数字",26,178,428,&ky50_font_24,0xffffff);
-        theme_text(root,"密码验证暂未开放",26,266,428,&ky_18,0xadc3e3);
-#else
         heading("数字输入",UI_HOME);input[0]=0;
         input_label=theme_text(root,"请输入数字",26,206,428,&ky50_font_24,MUTED);
         theme_box(root,26,296,428,1,LINE,255,0);
-#endif
         const char *keys[]={"1","2","3","4","5","6","7","8","9","清空","0","删除"};
         for(int i=0;i<12;i++) {
             int v=i<9?i+1:i==9?10:i==10?0:11;
             lv_obj_t *bt=theme_button(root,25+(i%3)*147,331+(i/3)*125,136,112,key,v);
-#if KY50_UI_VERSION == 2
-            lv_obj_set_style_bg_color(bt,lv_color_hex(0x142844),0);
-            lv_obj_set_style_bg_color(bt,lv_color_hex(0x234260),LV_STATE_PRESSED);
-            lv_obj_set_style_border_color(bt,lv_color_hex(0x29415f),0);
-            lv_obj_set_height(bt,96);
-            lv_obj_t *t=theme_text(bt,keys[i],0,0,134,v<10?&art_number:&ky_23,0xffffff);
-            lv_obj_center(t);
-#else
             theme_key(bt,keys[i],i==11);
-#endif
         }
+#endif
     } else if(page==UI_ADVANCED) {
         heading("高级设置",UI_MENU);
         for(int i=0;i<(KY50_BIOMETRICS?2:1);i++) {
@@ -1137,6 +1198,8 @@ void ui_show(enum ui_page next,int feature)
         wifi_page();
     } else if(page==UI_ETH) {
         eth_ui_open(root);
+    } else if(KY50_LCD_RST_K13 && page==UI_INTERCOM_SETTINGS) {
+        sip_ui_open(root);
     } else if(page==UI_WLAN) {
         wlan_ui_open(root);
     } else if(page==UI_FEATURE && feature==3) {
@@ -1153,6 +1216,13 @@ void ui_show(enum ui_page next,int feature)
         caption=theme_text(bt,"Wi-Fi 连接",101,38,258,&ky50_font_24,TEXT);
         lv_obj_set_style_text_align(caption,LV_TEXT_ALIGN_LEFT,0);
         theme_icon(bt,&art_arrow,397,55,MUTED);
+        if(KY50_LCD_RST_K13) {
+            bt=theme_button(root,22,436,436,112,nav,UI_INTERCOM_SETTINGS);
+            theme_icon(bt,&art_bell,53,55,ACCENT);
+            caption=theme_text(bt,"可视对讲",101,38,258,&ky50_font_24,TEXT);
+            lv_obj_set_style_text_align(caption,LV_TEXT_ALIGN_LEFT,0);
+            theme_icon(bt,&art_arrow,397,55,MUTED);
+        }
     } else if(page==UI_FEATURE) {
         if(feature<0||feature>7) feature=0;
         heading(names[feature],UI_MENU);
@@ -1172,6 +1242,9 @@ void ui_show(enum ui_page next,int feature)
 }
 int ui_init(void)
 {
+#if KY50_UI_VERSION == 2
+    if(!qy_init()){fprintf(stderr,"KY50 invalid Qingyu V2-01 resource pack\n");return -1;}
+#endif
     lv_init(); lv_tick_set_cb(tick);
     framebuffer=calloc(UI_WIDTH*UI_HEIGHT,4); drawbuf=calloc(UI_WIDTH*64,4);
     if(!framebuffer||!drawbuf) { free(framebuffer); free(drawbuf); return -1; }
@@ -1185,7 +1258,7 @@ int ui_init(void)
     pointer=lv_indev_create(); lv_indev_set_type(pointer,LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(pointer,read_pointer);
     wlan_init();
-    puts(KY50_UI_VERSION==2?"KY50 UI V2":"KY50 UI V1");
+    puts(KY50_UI_VERSION==2?"KY50 UI V2 Qingyu V2-01":"KY50 UI V1");
     ui_show(UI_BOOT,0); return 0;
 }
 void ui_pointer(int x,int y,int down)

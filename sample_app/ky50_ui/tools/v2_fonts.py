@@ -7,14 +7,14 @@ from PIL import ImageFont
 base = Path(__file__).resolve().parents[1]
 v2 = base/'ui_v2'
 sources = [base/f for f in ['ui.c','user_ui.c','eth_ui.c','wlan_ui.c','upgrade_ui.c',
-                             'ports_ui.c','factory_io.c','access.c','factory_ports.c']]
+                             'ports_ui.c','factory_io.c','access.c','factory_ports.c','sip_ui.c','ui_theme.c']]
 sources.extend(v2/f for f in ['screens.c','history.c','people.inc'])
 source = ''.join(f.read_text() for f in sources)
 characters = set(re.findall(r'[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]',source))
 characters.update(chr(i) for i in range(32,127))
-original = (v2/'fonts.c').read_text()
+original = (v2/'qingyu/fonts.c').read_text()
 out = ['/* Generated with tools/v2_fonts.py. Noto Sans CJK SC, SIL OFL-1.1. */']
-for size in (16,18,23,31):
+for size in (16,19,23,30):
     chars = characters.copy()
     if size!=16:
         codes = re.search(r'ff%d_list\[\]=\{([^}]+)'%size,original).group(1)
@@ -44,6 +44,6 @@ static const lv_font_fmt_txt_dsc_t {head}_desc={{
 const lv_font_t ky_extra_{size}={{
     .get_glyph_dsc=lv_font_get_glyph_dsc_fmt_txt,.get_glyph_bitmap=lv_font_get_bitmap_fmt_txt,
     .line_height={round(size*1.35)},.base_line={round(size*.29)},.static_bitmap=1,.dsc=&{head}_desc,
-    .fallback=&ky50_font_{16 if size==16 else 20 if size==18 else 24}
+    .fallback=&ky50_font_{16 if size==16 else 20 if size==19 else 24}
 }};''')
 (v2/'extra_fonts.inc').write_text('\n'.join(out)+'\n')

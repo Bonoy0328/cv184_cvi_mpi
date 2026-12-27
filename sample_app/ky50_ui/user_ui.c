@@ -3,7 +3,7 @@
 #include "ui_theme.h"
 #include "ime.h"
 #if KY50_UI_VERSION == 2
-#include "ui_v2/art.h"
+#include "ui_v2/screens.h"
 #endif
 #include <stdio.h>
 #include <string.h>
@@ -70,9 +70,15 @@ static void show_avatar(lv_obj_t *row,const AppUser *u)
     }
 #if KY50_UI_VERSION == 2
     if(current==UI_USERS){
-        static const lv_image_dsc_t *const avatars[]={
-            &ky_art_av0,&ky_art_av1,&ky_art_av2,&ky_art_av3,&ky_art_av4,&ky_art_av5};
-        theme_icon(row,avatars[u->local_id%6],32,50,TEXT);
+        const char *str=*u->name?u->name:u->employee_id;
+        char initial[5]={0};
+        size_t bytes=strcspn(str,"\n");
+        unsigned char c=(unsigned char)str[0];
+        size_t n=c<128?1:c<224?2:c<240?3:4;
+        if(n<=bytes)memcpy(initial,str,n);
+        lv_obj_t *avatar=theme_box(row,4,19,59,59,LIST,255,30);
+        lv_obj_t *letter=theme_text(avatar,initial,0,0,59,&ky50_font_24,PRIMARY);
+        lv_obj_center(letter);
         return;
     }
 #endif

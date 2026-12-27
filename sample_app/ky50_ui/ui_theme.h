@@ -5,19 +5,19 @@
 extern const lv_font_t ky50_font_16, ky50_font_20, ky50_font_24;
 #include "ky50_features.h"
 #if KY50_UI_VERSION == 2
-#define BG        0xf4f7fc
-#define HEADER    0xffffff
+#define BG        0xeef4fb
+#define HEADER    BG
 #define CARD      0xffffff
-#define PRESSED   0xdceaff
-#define LIST      0xeaf1fc
-#define PRIMARY   0x2262f4
+#define PRESSED   0xdcecff
+#define LIST      0xe8eef8
+#define PRIMARY   0x1956b9
 #define SECONDARY 0xe3edff
-#define ACCENT    0x2262f4
-#define ONLINE    0x007861
+#define ACCENT    0x1956b9
+#define ONLINE    0x006e60
 #define OFFLINE   0x607088
-#define TEXT      0x152441
-#define MUTED     0x586d89
-#define LINE      0xe4eaf3
+#define TEXT      0x102844
+#define MUTED     0x4a627e
+#define LINE      0xdee8f6
 #define ERROR_FG  0xbb303a
 #else
 #define BG        0x091728
@@ -47,4 +47,5 @@ void theme_subtitle(lv_obj_t *p,const char *title);
 void theme_heading(lv_obj_t *p,const char *title,lv_event_cb_t cb,int back);
 void theme_gradient(lv_obj_t *o,uint32_t end,int from_opa,int to_opa);
 void theme_key(lv_obj_t *key,const char *value,int erase);
+lv_obj_t *theme_ip_keypad(lv_obj_t *root,lv_event_cb_t click);
 #endif

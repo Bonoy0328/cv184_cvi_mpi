@@ -2,7 +2,6 @@
 #include <string.h>
 #if KY50_UI_VERSION == 2
 #include "ui_v2/screens.h"
-#include "ui_v2/art.h"
 static void go_home(lv_event_t *e) { (void)e; ui_show(UI_HOME,0); }
 #endif
 
@@ -92,15 +91,15 @@ void theme_primary(lv_obj_t *o)
 void theme_heading(lv_obj_t *p,const char *title,lv_event_cb_t cb,int back)
 {
 #if KY50_UI_VERSION == 2
-    lv_obj_t *bar=theme_box(p,0,0,480,90,HEADER,255,0);
+    lv_obj_t *bar=theme_box(p,0,0,480,88,HEADER,255,0);
     lv_obj_t *b=theme_button(bar,12,13,64,64,cb,back);
     theme_clear_button(b);
-    theme_icon(b,&ky_art_back,32,32,TEXT);
+    theme_icon(b,qy_image(QY_BACK),32,32,TEXT);
     lv_obj_t *t=theme_text(bar,title,80,44-ky_31.line_height/2,320,&ky_31,TEXT);
     lv_obj_set_style_text_align(t,LV_TEXT_ALIGN_LEFT,0);
     b=theme_button(bar,402,13,64,64,go_home,0);
     theme_clear_button(b);
-    theme_icon(b,&ky_art_home,32,32,TEXT);
+    theme_icon(b,qy_image(QY_HOME),32,32,TEXT);
 #else
     lv_obj_t *b=theme_button(p,6,62,72,72,cb,back);
     theme_clear_button(b);
@@ -127,6 +126,19 @@ void theme_gradient(lv_obj_t *o,uint32_t end,int from_opa,int to_opa)
     lv_obj_set_style_bg_grad_color(o,lv_color_hex(end),0);
     lv_obj_set_style_bg_main_opa(o,from_opa,0);
     lv_obj_set_style_bg_grad_opa(o,to_opa,0);
+}
+
+lv_obj_t *theme_ip_keypad(lv_obj_t *root,lv_event_cb_t click)
+{
+    lv_obj_t *keypad=theme_box(root,22,510,436,242,BG,0,0);
+    const char *keys="123456789.0<";
+    for(int i=0;i<12;i++) {
+        lv_obj_t *button=theme_button(keypad,(i%3)*148,(i/3)*62,140,56,click,keys[i]);
+        char text[]={keys[i],0};
+        if(keys[i]=='.')theme_box(button,66,29,8,8,TEXT,255,4);
+        else theme_key(button,text,keys[i]=='<');
+    }
+    return keypad;
 }
 
 void theme_key(lv_obj_t *key,const char *value,int erase)

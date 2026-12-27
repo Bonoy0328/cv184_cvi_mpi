@@ -1,7 +1,8 @@
 SHELL := /bin/bash
+.DEFAULT_GOAL := all
 SDK := $(abspath ../../..)
 TOOL := $(SDK)/host-tools/gcc/arm-gnu-toolchain-11.3.rel1-x86_64-arm-none-linux-musleabihf/bin/arm-none-linux-musleabihf-
-# UI generation: 1 = original, 2 = KY50 RGB handoff.
+# UI generation: 1 = original, 2 = Qingyu V2-01.
 KY50_UI_VERSION ?= 2
 ifneq ($(words $(KY50_UI_VERSION)),1)
 $(error KY50_UI_VERSION must be 1 or 2)
@@ -65,12 +66,12 @@ PVA_RUNTIME := -L$(BM_LIB) -lbmrt -lbmlib -lstdc++fs -Wl,-rpath,/system/lib -Wl,
 endif
 ifeq ($(KY50_LCD_RST_K13),1)
 CPP_APP += tts_task.cpp
-APP += factory_mic.c mic_anr.c
+APP += factory_mic.c mic_anr.c intercom.c call_audio.c call_video.c call_media.c
 SSP_LIB := $(SDK)/cvi_mpi/lib/libcvi_ssp.a
 # The public wrapper is shared by the SDK examples. Use the Linux MPI
 # cvi_comm_aio.h for the configuration, never the RTOS version.
 SSP_INC := $(SDK)/rt-thread/components/cvi_comps/cvi_mpi/include
-build/board/mic_anr.o: CPPFLAGS += -idirafter $(SSP_INC)
+build/board/mic_anr.o build/board/call_audio.o: CPPFLAGS += -idirafter $(SSP_INC)
 PVA_LINK += $(SSP_LIB)
 TTS_LIBS := -Lbuild/flite/build/arm-linux-musleabihf/lib -lflite_cmu_us_kal16 -lflite_usenglish -lflite_cmulex -lflite -Wl,--wrap=bmrt_launch_data
 PVA_LINK += $(TTS_LIBS)
@@ -91,9 +92,11 @@ ifeq ($(TARGET),board)
 APP += eth_client.c wlan_client.c factory_time.c rtc_clock.c factory_ports.c factory_usb.c
 endif
 ifeq ($(KY50_UI_VERSION),2)
-APP += ui_v2/screens.c ui_v2/history.c ui_v2/fonts.c ui_v2/art.c ui_v2/theme.c
+APP += ui_v2/screens.c ui_v2/history.c ui_v2/fonts.c ui_v2/qingyu/gate.c
+build/$(TARGET)/ui_v2/qingyu/gate.o: CPPFLAGS += -DKY50_QY_PRODUCT=1
+build/$(TARGET)/ui_v2/qingyu/gate.o: ui_v2/qingyu/assets.bin
 endif
-APP += wlan_ui.c factory_font.c ports_ui.c upgrade_ui.c
+APP += wlan_ui.c factory_font.c ports_ui.c upgrade_ui.c sip_config.c sip_ui.c
 CPPFLAGS += -I. -Ivendor/lvgl -Ivendor/lvgl/include -DLV_CONF_INCLUDE_SIMPLE -Ivendor/sqlite -Ipva/include
 CFLAGS := -std=gnu11 -O2 -g -ffunction-sections -fdata-sections -Wall -Wextra $(ARCH_FLAGS)
 LV_SRC := $(sort $(shell rg --files vendor/lvgl/src -g '*.c'))
@@ -101,7 +104,7 @@ OBJ := $(addprefix build/$(TARGET)/,$(APP:.c=.o) $(CPP_APP:.cpp=.o) $(LV_SRC:.c=
 SNS_OBJ := $(addprefix build/$(TARGET)/sensor/,$(notdir $(SNS_SRC:.c=.o)))
 .PHONY: all host test kernel clean
 all: $(BIN)
-build/board/mic_anr.o: ../ky50_audio/voice_rate.h
+build/board/mic_anr.o build/board/call_audio.o: ../ky50_audio/voice_rate.h
 ifeq ($(TARGET),board)
 all: build/ky50_eth build/ky50_wlan
 OPENSSL_DIR := $(SDK)/ipcamera/prebuilt/openssl
@@ -123,7 +126,7 @@ endif
 # Only the feature-aware objects need recompiling when the selection changes.
 FEATURE_HEADER := build/$(TARGET)/ky50_features.h
 build/$(TARGET)/design_assets.o: assets/design/ky50.bin
-FEATURE_OBJECTS := ui_v2/screens ui_v2/history ui_theme upgrade_ui ports_ui wlan_ui eth_ui main ui user_ui preview handpose_bridge display_port factory
+FEATURE_OBJECTS := ui_v2/screens ui_v2/history ui_theme upgrade_ui ports_ui wlan_ui eth_ui sip_ui main ui user_ui preview handpose_bridge display_port factory
 $(addprefix build/$(TARGET)/,$(addsuffix .o,$(FEATURE_OBJECTS))): $(FEATURE_HEADER)
 CPPFLAGS += -Ibuild/$(TARGET)
 .PHONY: force-features
@@ -251,7 +254,7 @@ access_inspect: tools/access_inspect.c build/board/vendor/sqlite/sqlite3.o
 	$(TOOL)gcc -Ivendor/sqlite -O2 -Wall -Wextra -Werror -static $^ -lm -lpthread -o $@
 dvp_probe: tools/dvp_probe.c gc0328.c gc0328.h gc0328_regs.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -Werror tools/dvp_probe.c gc0328.c -static -L$(SDK)/cvi_mpi/lib -Wl,--start-group -lvi -lmipi -lsys -Wl,--end-group -lpthread -lm -o $@
-dvp_pipeline_check: tools/dvp_pipeline_check.c gc0328.c camera_port.c scale.c pixels.c hand_overlay.c $(SNS_OBJ) gc0328.h gc0328_regs.h media.h
+camera_restart_check dvp_pipeline_check: %: tools/%.c gc0328.c camera_port.c scale.c pixels.c hand_overlay.c $(SNS_OBJ) gc0328.h gc0328_regs.h media.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -Werror $(filter %.c %.o,$^) -static -L$(SDK)/cvi_mpi/lib -Wl,--start-group -lvi -lmipi -lsys -lisp -lcvi_bin -lisp_algo -lae -lawb -laf -lvpss -lvo -lgdc -lmipi_tx -Wl,--end-group -lpthread -lm -latomic -o $@
 # Minimal payload shared by the board image and the standalone deployment.
 .PHONY: mic-test
@@ -308,8 +311,17 @@ endif
 ifeq ($(KY50_ENABLE_FACE),1)
 	install -m 644 assets/face_ir_calibration.conf $(RUNTIME)/assets/
 endif
-firmware-install: runtime
+# The stock prebuilt VI still resets the drained dual-CSI path at every
+# close. Install the matching driver in the normal MPP boot location.
+VI_DIR := $(SDK)/osdrv/interdrv/vi
+.PHONY: ky50-vi
+ky50-vi:
+	cd $(VI_DIR) && $(MAKE) ARCH=arm CHIP_ARCH_L=cv184x CROSS_COMPILE=$(TOOL) \
+		KERNEL_DIR=$(SDK)/linux_5.10/build/cv1842hp_wevb_0014a_spinand
+
+firmware-install: runtime ky50-vi
 	test -n "$(ROOTFS_DIR)" && test -d "$(ROOTFS_DIR)/etc/init.d"
+	install -D -m 644 $(VI_DIR)/cv184x_vi.ko "$(ROOTFS_DIR)/system/ko/cv184x_vi.ko"
 	mkdir -p "$(ROOTFS_DIR)/system/ky50-ui"
 	rm -rf "$(ROOTFS_DIR)/system/ky50-ui/pva" "$(ROOTFS_DIR)/system/ky50-ui/assets/face_ir_calibration.conf" "$(ROOTFS_DIR)/system/ky50-ui/spk" "$(ROOTFS_DIR)/system/ky50-ui/tts"
 	$(RM) "$(ROOTFS_DIR)/system/ky50-ui/device_authorize" "$(ROOTFS_DIR)/system/ky50-ui/ky50_isp_ctrl"

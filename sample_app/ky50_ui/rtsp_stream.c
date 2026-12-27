@@ -43,9 +43,8 @@ static void on_event(RTSP_EVENT_S *event)
     } else if(event->e==RTSP_EVENT_CLI_DISCONNECT)atomic_fetch_sub(&clients[ch],1);
     printf("RTSP client %s event=%d active=%d\n",names[ch],event->e,atomic_load(&clients[ch]));
 }
-static int encoder_start(int ch)
+int media_avc_start(int ch,unsigned w,unsigned h,unsigned kbps,int *made,int *started)
 {
-    unsigned w=ch==CAMERA_DVP?640:960,h=ch==CAMERA_DVP?480:540;
     VENC_CHN_ATTR_S a={0};
     a.stVencAttr.enType=PT_H264;
     a.stVencAttr.u32PicWidth=a.stVencAttr.u32MaxPicWidth=w;
@@ -58,8 +57,8 @@ static int encoder_start(int ch)
     a.stGopAttr.stNormalP.s32IPQpDelta=2;
     a.stRcAttr.enRcMode=VENC_RC_MODE_H264CBR;
     a.stRcAttr.stH264Cbr=(VENC_H264_CBR_S){.u32Gop=STREAM_FPS,.u32StatTime=1,
-        .u32SrcFrameRate=STREAM_FPS,.fr32DstFrameRate=STREAM_FPS,.u32BitRate=ch==CAMERA_DVP?768:2000};
-    CHECK(CVI_VENC_CreateChn(ch,&a));created[ch]=1;
+        .u32SrcFrameRate=STREAM_FPS,.fr32DstFrameRate=STREAM_FPS,.u32BitRate=kbps};
+    CHECK(CVI_VENC_CreateChn(ch,&a));*made=1;
     VENC_RC_PARAM_S rc={0};
     CHECK(CVI_VENC_GetRcParam(ch,&rc));
     /* This BSP needs explicit RC parameters; CreateChn alone produced
@@ -70,7 +69,7 @@ static int encoder_start(int ch)
     rc.stParamH264Cbr.u32MinIprop=1;rc.stParamH264Cbr.u32MaxIprop=10;
     CHECK(CVI_VENC_SetRcParam(ch,&rc));
     VENC_RECV_PIC_PARAM_S recv={.s32RecvPicNum=-1};
-    CHECK(CVI_VENC_StartRecvFrame(ch,&recv));receiving[ch]=1;
+    CHECK(CVI_VENC_StartRecvFrame(ch,&recv));*started=1;
     return 0;
 fail:
     return -1;
@@ -151,7 +150,8 @@ int rtsp_stream_start(void)
     memset(last_sent,0,sizeof(last_sent));memset(sent,0,sizeof(sent));memset(dropped,0,sizeof(dropped));
     for(int i=0;i<stream_count;i++){atomic_store(&encoded[i],0);atomic_store(&last_encoded[i],0);atomic_store(&idr[i],0);atomic_store(&pending[i],0);atomic_store(&clients[i],0);}
     for(int i=0;i<stream_count;i++) {
-        CHECK(encoder_start(i));
+        CHECK(media_avc_start(i,i==CAMERA_DVP?640:960,i==CAMERA_DVP?480:540,
+                              i==CAMERA_DVP?768:2000,&created[i],&receiving[i]));
         RTSP_INFO_S info={.port=RTSP_PORT,.max_conn=3,.timeout=10};
         RTSP_MEDIA_INFO_S media={.id=i,.video_codec=RTSP_VIDEO_H264,.audio_codec=RTSP_AUDIO_BUTT,
             .framerate=STREAM_FPS,.bitrate_kbps=i==CAMERA_DVP?768:2000,

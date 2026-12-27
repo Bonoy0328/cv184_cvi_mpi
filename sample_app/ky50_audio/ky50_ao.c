@@ -50,7 +50,7 @@ struct ao_client {
 	wait_queue_head_t space;
 	struct kfifo queue;
 	void *data;
-	bool eof, cancel, done;
+	bool eof, cancel, done, call;
 	int result;
 	struct ky50_stream_stats stats;
 };
@@ -244,7 +244,7 @@ static int stream(const u8 *pcm, size_t len, struct ao_client *s)
 			/* The loop above clears retired slots. Write only to future
 			 * slots, leaving the current and two following periods alone.
 			 * DAC ready at 200 ms, then at least 40 ms for the amplifier. */
-			if (!next && (queued >= 6 * PERIOD || eof))
+			if (!next && (queued >= (s->call ? 2 : 6) * PERIOD || eof))
 				next = max(12U, played + 3);
 			if (next && next < played + 3) {
 				s->stats.gaps += played + 3 - next;
@@ -269,7 +269,7 @@ static int stream(const u8 *pcm, size_t len, struct ao_client *s)
 			}
 			if (eof && !queued)
 				end = next + 4;
-			if (ms > 70000 || (!next && ms > 8000)) {
+			if (ms > (s->call ? (KY50_CALL_SECONDS + 2) * 1000 : 70000) || (!next && ms > 8000)) {
 				rc = -ETIMEDOUT;
 				break;
 			}
@@ -397,7 +397,8 @@ static long ao_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		return -EPERM;
 	if (mutex_lock_interruptible(&s->writer))
 		return -EINTR;
-	if (cmd == KY50_STREAM_START && !s->data) {
+	if ((cmd == KY50_STREAM_START || cmd == KY50_CALL_OUTPUT) && !s->data) {
+		s->call = cmd == KY50_CALL_OUTPUT;
 		s->data = kvmalloc(STREAM_QUEUE, GFP_KERNEL);
 		rc = -ENOMEM;
 		if (s->data) {
@@ -611,5 +612,5 @@ static void __exit ao_exit(void)
 module_init(ao_init);
 module_exit(ao_exit);
 MODULE_LICENSE("GPL");
-MODULE_VERSION("2.0");
+MODULE_VERSION("2.1");
 MODULE_DESCRIPTION("KY50 CV1842HP I2S3 output test, requires free C24 and C25");

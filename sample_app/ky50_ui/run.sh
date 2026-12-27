@@ -45,13 +45,16 @@ if [ -d "$src/spk" ]; then
     cp -R "$src/spk" "$dst/spk"
     chmod 755 "$dst/spk/ky50_play"
     # Only the K13 package owns both DAC pads, even when SPK is idle.
-    if [ -d /sys/module/ky50_ao ] && [ "$(cat /sys/module/ky50_ao/version 2>/dev/null || true)" != "2.0" ]; then
+    if [ -d /sys/module/ky50_ao ] && [ "$(cat /sys/module/ky50_ao/version 2>/dev/null || true)" != "2.1" ]; then
         # The original one-write player has no streaming ioctls. Never
         # force removal while the audio device still has an open handle.
         rmmod ky50_ao
     fi
     if [ ! -d /sys/module/ky50_ao ]; then
         insmod "$dst/spk/ky50_ao.ko" k13=1 volume=32 || echo "SPK unavailable" >&2
+    fi
+    if [ -d /sys/module/ky50_ai ] && [ "$(cat /sys/module/ky50_ai/version 2>/dev/null || true)" != "1.1" ]; then
+        rmmod ky50_ai
     fi
     if [ ! -d /sys/module/ky50_ai ]; then
         insmod "$dst/spk/ky50_ai.ko" || echo "MIC unavailable" >&2

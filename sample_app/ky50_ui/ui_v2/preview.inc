@@ -96,6 +96,9 @@ int main(int argc,char **argv)
     uint64_t start=ui_monotonic_ms();
     ui_idle_tick(start+620);shot(dir,"boot-motion",UI_BOOT);
     ui_idle_tick(start+2500);shot(dir,"boot",UI_BOOT);
+    /* U-Boot starts with a complete sail and just the leading tip of the bar. */
+    lv_obj_set_width(qy_node(6),6);shot(dir,"boot-early",UI_BOOT);
+    ui_idle_tick(start+2500);ui_render();
     unsigned bytes=UI_WIDTH*UI_HEIGHT*sizeof(uint32_t);
     uint32_t *steady=malloc(bytes);assert(steady);memcpy(steady,ui_pixels(),bytes);
     ui_show(UI_BOOT,0);ui_resume_boot_frame();
@@ -105,9 +108,11 @@ int main(int argc,char **argv)
     ui_update(1,1794312000,1);ui_idle_tick(start+3100);
     shot(dir,"home",UI_HOME);
     lv_obj_t *s=lv_screen_active();
-    assert(find_label(s,"20:00")&&find_label(s,"在线"));
-    ui_update(0,1794312000,0);shot(dir,"no-camera",UI_HOME);assert(find_label(s,"离线"));
-    mock.phase=WLAN_ONLINE;mock_changed=1;step();ui_update(0,1794312000,1);assert(find_label(s,"在线"));
+    assert(find_label(s,"20:00")&&!lv_obj_is_hidden(qy_node(2)));
+    ui_update(0,1794312000,0);shot(dir,"no-camera",UI_HOME);assert(find_label(s,"离线") && lv_obj_is_hidden(qy_node(2)));
+    assert((ui_pixels()[310*480+130]>>24)==255);
+    ui_update(0,0,1);shot(dir,"offline",UI_HOME);assert(find_label(s,"--:--"));
+    mock.phase=WLAN_ONLINE;mock_changed=1;step();ui_update(0,1794312000,1);assert(!lv_obj_is_hidden(qy_node(2)));
     mock.phase=WLAN_IDLE;mock_changed=1;
     ui_update(1,1794312000,1);
     ui_show(UI_STANDBY,0);shot(dir,"standby",UI_STANDBY);
@@ -122,9 +127,26 @@ int main(int argc,char **argv)
     v2_access(ui_access_state());
     go(75,775,UI_INPUT);shot(dir,"pin",UI_INPUT);
     tap(81,375);assert(!strcmp(ui_input_text(),"1"));
-    tap(376,767);assert(!*ui_input_text());go(44,44,UI_HOME);
+    tap(82,763);assert(!*ui_input_text());
+    for(int i=0;i<7;i++)tap(81,375);
+    assert(!strcmp(ui_input_text(),"111111"));
+    tap(376,767);assert(!*ui_input_text()&&find_label(s,"暂未开放"));
+    tap(81,375);go(44,44,UI_HOME);assert(!*ui_input_text());
     go(180,775,UI_QR);shot(dir,"qr",UI_QR);go(44,44,UI_HOME);
-    go(290,775,UI_BELL);shot(dir,"bell",UI_BELL);assert(!ui_take_action());go(43,43,UI_HOME);
+    go(290,775,UI_BELL);shot(dir,"bell",UI_BELL);assert(!ui_take_action());
+    if(KY50_LCD_RST_K13) {
+        tap(240,784);assert(ui_take_action()==UI_ACTION_HANGUP);
+        ui_show(UI_HOME,0);step();
+        go(290,775,UI_BELL);
+        ui_call_update((struct call_view){.state=CALL_RINGING,.level=4});
+        assert(find_label(s,"正在等待室内响应"));
+        ui_call_update((struct call_view){.state=CALL_ACTIVE,.level=4,.seconds=3});
+        shot(dir,"call",UI_BELL);
+        tap(95,695);assert(ui_take_action()==UI_ACTION_MUTE);
+        tap(410,696);assert(ui_take_action()==UI_ACTION_LOUDER);
+        tap(220,784);assert(ui_take_action()==UI_ACTION_HANGUP);
+        ui_show(UI_HOME,0);step();
+    } else go(43,43,UI_HOME);
     grid_check(dir);
     go(133,355,UI_DOOR);shot(dir,"door",UI_DOOR);
     ui_pointer(210,713,1);
@@ -163,7 +185,7 @@ int main(int argc,char **argv)
     assert(find_label(s,"已登记 7 人"));
     snprintf(dbpath,sizeof dbpath,"%s/users.sqlite3",temp);
     history_check(dir,dbpath);
-    ui_show(UI_NET,0);shot(dir,"net",UI_NET);eth_check(dir);wlan_check(dir);
+    ui_show(UI_NET,0);shot(dir,"net",UI_NET);eth_check(dir);wlan_check(dir);sip_check(dir);
     ui_show(UI_USB_TOOLS,0);shot(dir,"usb",UI_USB_TOOLS);
     go(200,394,UI_FEATURE);shot(dir,"upgrade",UI_FEATURE);go(42,42,UI_USB_TOOLS);
     static const struct {enum ui_page page;const char *name;} extra[]={
@@ -172,6 +194,8 @@ int main(int argc,char **argv)
         {UI_LIGHT,"light"},{UI_TIME,"time"},{UI_SOUND,"sound"},{UI_INFO,"info"},{UI_DATA,"data"}};
     for(size_t i=0;i<sizeof extra/sizeof extra[0];i++){
         ui_show(extra[i].page,0);shot(dir,extra[i].name,extra[i].page);
+        if(extra[i].page==UI_SHIFT)assert(find_label(s,"下午上班")&&find_label(s,"下午下班")&&!find_label(s,"13:30"));
+        if(extra[i].page==UI_TIME)assert(find_label(s,"时间")&&find_label(s,"20:00:00"));
     }
     tap(199,189);assert(find_label(s,"暂未开放")&&ui_access_state()->count==7);
     ui_show(UI_HOME,0);

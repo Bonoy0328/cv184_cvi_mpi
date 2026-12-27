@@ -18,7 +18,7 @@
 #include <string.h>
 #include <stdlib.h>
 static int bus=-1,gpio=-1,clock_up,dev_up,pipe_up,started,channel_up;
-static int capture_dev, shared_clocks;
+static int capture_dev, shared_clocks, receiver_up;
 static volatile uint32_t *mux;
 static const unsigned offsets[]={0xb8,0xbc,0xf0,0x138,0x13c,0x140,0x144,0x148,
     0x14c,0x150,0x154,0x158,0x15c,0x160,0x164};
@@ -91,7 +91,7 @@ static int start(int parallel)
         .ttl_attr={.vi=TTL_VI_SRC_VI1,.ttl_fmt=TTL_VSDE_11B,.raw_data_type=RAW_DATA_8BIT,
         .func={6,-1,-1,5,3,8,9,7,1,2,0,4,-1,-1,-1,-1,-1,-1,-1,-1}}};
     CHECK(CVI_MIPI_SetMipiReset(capture_dev,1));
-    CHECK(CVI_MIPI_SetMipiAttr(capture_dev,&attr));
+    CHECK(CVI_MIPI_SetMipiAttr(capture_dev,&attr));receiver_up=1;
     CHECK(receiver_yuyv());
     /* KY50 J7.13 FP-CLK -> module pin 12 IM_MCK; J7.17 FP-PCLK <-
      * module pin 8 IM_PCLK (24-position cable reverses numbering).
@@ -165,6 +165,7 @@ void gc0328_stop(void)
     if(dev_up) CVI_VI_DisableDev(capture_dev);
     if(bus>=0) { reg_write(0xfe,0);reg_write(0xf1,0);reg_write(0xf2,0);close(bus);bus=-1; }
     if(gpio>=0) power_down(1);
+    if(receiver_up) { CVI_MIPI_SetMipiReset(capture_dev,1);receiver_up=0; }
     if(clock_up&&!shared_clocks) CVI_MIPI_SetSensorClock(0,0);
     if(mux) {
         for(unsigned i=0;i<sizeof(offsets)/sizeof(offsets[0]);i++) mux[offsets[i]/4]=saved[i];

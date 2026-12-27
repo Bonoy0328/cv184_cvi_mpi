@@ -17,6 +17,7 @@
 #include <linux/workqueue.h>
 #include <dt-bindings/clock/cv184x-clock.h>
 #include <dt-bindings/reset/cv184x-resets.h>
+#include "ky50_stream.h"
 #include "plat_i2s.h"
 #include "plat_i2s_subsys.h"
 #include "codec_common.h"
@@ -54,7 +55,7 @@ struct capture {
 	ktime_t start;
 	u16 prev_ack;
 	unsigned int bursts, consumed;
-	bool expired;
+	bool expired, call;
 };
 
 static void modify(void __iomem *addr, u32 mask, u32 val)
@@ -344,7 +345,7 @@ static ssize_t ai_read(struct file *file, char __user *buf, size_t count, loff_t
 	ready = c->bursts / ACK_PER_PERIOD;
 	elapsed = ktime_ms_delta(ktime_get(), c->start);
 	flags = readl(c->i2s + I2S_INT);
-	if (c->consumed >= MAX_PERIODS)
+	if (c->consumed >= (c->call ? (KY50_CALL_SECONDS + 2) * 50 : MAX_PERIODS))
 		rc = 0;
 	else if (flags & (I2S_INT_RXFO_RAW | I2S_INT_RXFU_RAW) ||
 		 ready >= c->consumed + PERIODS - 1 || ready * 20 > elapsed + 120 ||
@@ -366,8 +367,29 @@ static ssize_t ai_read(struct file *file, char __user *buf, size_t count, loff_t
 	return rc;
 }
 
+/* Opt in before consuming the first DMA period. Both inputs share the
+ * same ADC clock, so the right channel is a sample-synchronous AEC reference. */
+static long ai_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
+{
+	struct capture *c = file->private_data;
+	int ret = -EBUSY;
+
+	if (cmd != KY50_CALL_INPUT)
+		return -ENOTTY;
+	mutex_lock(&c->lock);
+	if (!c->expired && !c->call && !c->consumed &&
+	    ktime_ms_delta(ktime_get(), c->start) < 1000) {
+		c->call = true;
+		modify(c->adc + AUDIO_PHY_RXADC_ANA2, AUDIO_PHY_REG_MUTER_ON, 0);
+		mod_delayed_work(system_wq, &c->timeout, (KY50_CALL_SECONDS + 2) * HZ);
+		ret = 0;
+	}
+	mutex_unlock(&c->lock);
+	return ret;
+}
+
 static const struct file_operations ai_fops = {
-	.owner = THIS_MODULE, .open = ai_open, .read = ai_read,
+	.owner = THIS_MODULE, .open = ai_open, .read = ai_read, .unlocked_ioctl = ai_ioctl,
 	.release = ai_close, .llseek = no_llseek,
 };
 static struct miscdevice ai = {
@@ -375,5 +397,5 @@ static struct miscdevice ai = {
 };
 module_misc_device(ai);
 MODULE_LICENSE("GPL");
-MODULE_VERSION("1.0");
+MODULE_VERSION("1.1");
 MODULE_DESCRIPTION("KY50 CV1842HP J15 ADC / I2S0 factory microphone");

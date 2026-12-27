@@ -1,6 +1,7 @@
 #include "ky50_features.h"
 #include "media.h"
 #include "ui.h"
+#include "sip_ui.h"
 #include "user_ui.h"
 #include "input.h"
 #include "factory.h"
@@ -59,6 +60,7 @@ static const char *pva_config="pva/pvaConf.json";
 static const char *user_data_dir="/mnt/system/ky50-data";
 static int algorithms_enabled=1,frame_hand_state;
 static atomic_int pva_ready,inference_stop,detection_gap;
+static atomic_int on_bell;
 static atomic_int result_stop;
 static atomic_uint media_epoch;
 static pthread_mutex_t algorithm_lock=PTHREAD_MUTEX_INITIALIZER;
@@ -383,7 +385,11 @@ static int capture_rgb(enum camera_source source,unsigned char *rgb,unsigned cha
     unsigned epoch=atomic_load(&media_epoch);
     if(epoch!=finger_epoch){finger_cached_ms=0;finger_epoch=epoch;}
     uint64_t finger_id=0;int have_finger=0;
-    int need_ir=atomic_load(&pva_ready)&&(KY50_ENABLE_PALM||face_enabled);
+    int calling=KY50_LCD_RST_K13&&atomic_load(&on_bell);
+    int want_video=KY50_LCD_RST_K13&&call_wants_rgb();
+    int drain_ir=atomic_load(&pva_ready)&&(KY50_ENABLE_PALM||face_enabled);
+    int need_ir=drain_ir&&!calling;
+    int need_face=face_enabled&&!calling;
     VIDEO_FRAME_INFO_S f={0};int have_ir=0,have_face=0;uint64_t tick=monotonic_us();
     int rc=media_camera_get(&f);
     if(rc){atomic_store(&detection_gap,1);hide_overlay();return rc;}
@@ -397,8 +403,11 @@ static int capture_rgb(enum camera_source source,unsigned char *rgb,unsigned cha
     rc=media_scale_frame(&f,rgb,&view,source==CAMERA_IR);
     perf_add(&cap_perf[1],monotonic_us()-tick);tick=monotonic_us();
     if(!rc&&source==CAMERA_IR&&need_ir)have_ir=media_ir_half_frame(&f,ir_yuv)==0;
-    if(!rc&&source==CAMERA_RGB&&face_enabled)
-        have_face=media_rgb_half_frame(&f,face_nv12)==0;
+    if(!rc&&source==CAMERA_RGB&&(need_face||want_video)&&face_nv12) {
+        int scaled=media_rgb_half_frame(&f,face_nv12)==0;
+        if(scaled&&want_video)call_rgb(face_nv12,captured_ms);
+        have_face=scaled&&need_face;
+    }
     if(source==CAMERA_DVP)dvp_last_ms=captured_ms;
     if(source==CAMERA_DVP&&finger_enabled) {
         have_finger=media_fingerprint_frame(&f,finger_gray)==0;
@@ -407,7 +416,7 @@ static int capture_rgb(enum camera_source source,unsigned char *rgb,unsigned cha
     }
     if(media_camera_release(&f))rc=-1;
     if(rc){atomic_store(&detection_gap,1);hide_overlay();return rc;}
-    if(source!=CAMERA_IR&&(source!=CAMERA_DVP||finger_enabled||rtsp_mode)&&(need_ir||rtsp_mode)) {
+    if(source!=CAMERA_IR&&(source!=CAMERA_DVP||finger_enabled||rtsp_mode)&&(drain_ir||rtsp_mode)) {
         memset(&f,0,sizeof(f));int ir_rc=media_camera_get_ir(&f);
         if(!ir_rc) {
             pair.ir_pts_us=f.stVFrame.u64PTS;
@@ -420,15 +429,18 @@ static int capture_rgb(enum camera_source source,unsigned char *rgb,unsigned cha
         }
         have_ir=need_ir&&!ir_rc;
     }
-    if(source!=CAMERA_RGB&&(source!=CAMERA_DVP||finger_enabled||rtsp_mode)&&((atomic_load(&pva_ready)&&face_enabled)||rtsp_mode)) {
+    if(source!=CAMERA_RGB&&(want_video||((source!=CAMERA_DVP||finger_enabled||rtsp_mode)&&(need_face||rtsp_mode)))) {
         memset(&f,0,sizeof(f));int face_rc=media_camera_get_rgb(&f);
         if(!face_rc) {
             pair.rgb_pts_us=f.stVFrame.u64PTS;
             if(rtsp_mode)rtsp_stream_send(CAMERA_RGB,&f);
-            if(atomic_load(&pva_ready)&&face_enabled)face_rc=media_rgb_half_frame(&f,face_nv12);
+            if((want_video||need_face)&&face_nv12) {
+                face_rc=media_rgb_half_frame(&f,face_nv12);
+                if(!face_rc&&want_video)call_rgb(face_nv12,captured_ms);
+            }
             if(media_camera_release_rgb(&f))face_rc=-1;
         }
-        have_face=atomic_load(&pva_ready)&&face_enabled&&!face_rc;
+        have_face=need_face&&!face_rc;
     }
     if(source!=CAMERA_DVP&&(finger_enabled||rtsp_mode)&&!media_camera_dvp_status()) {
         memset(&f,0,sizeof(f));
@@ -459,7 +471,9 @@ static int capture_rgb(enum camera_source source,unsigned char *rgb,unsigned cha
         }
     }
     perf_add(&cap_perf[2],monotonic_us()-tick);
-    if(!atomic_load(&pva_ready))return 0;
+    /* The bell page already inhibits recognition. Keep draining cameras
+     * and feeding RTSP, but reserve CPU for duplex sound and H.264. */
+    if(calling||!atomic_load(&pva_ready))return 0;
     if(need_ir&&source!=CAMERA_DVP&&!have_ir) {
         if(++ir_failures==1||ir_failures%100==0)fprintf(stderr,"PALM IR frame unavailable count=%u; overlay cleared\n",ir_failures);
     }
@@ -593,6 +607,7 @@ static void *capture_worker(void *unused)
         KY50_ENABLE_FACE&&face_enabled?&ky50_face_backend:NULL,
         KY50_ENABLE_FINGERPRINT&&finger_enabled?&ky50_finger_backend:NULL);
     printf("KY50 biometrics active: fingerprint=%d face=%d palm=%d\n",finger_enabled,face_enabled,palm_enabled);
+    if(KY50_LCD_RST_K13&&!face_nv12)face_nv12=malloc(HAND_INPUT_WIDTH*HAND_INPUT_HEIGHT*3/2);
     if(face_enabled)face_ir_calibration_init(user_data_dir,"assets/face_ir_calibration.conf");
     if(palm_enabled && !KY50_ISP_TUNING)access_set_exposure_backend(&media_ir_exposure_backend);
     if(pthread_create(&inference,NULL,inference_worker,NULL))atomic_store(&worker_stop,2);
@@ -743,6 +758,7 @@ int main(int argc,char **argv)
     atomic_store(&source_request,initial);atomic_store(&source_current,-1);atomic_store(&source_busy,1);
     cam=1;if(media_system_start()) goto done;
     /* Leave the boot animation running while LVGL loads its assets. */
+    if(KY50_LCD_RST_K13)sip_ui_set_directory(settings_dir);
     if(ui_init()) goto done;
     rtc_clock_start();
     ui=1;ui_set_source(camera_source_name(initial));if(test) ui_show(UI_TOUCH_TEST,0);
@@ -847,8 +863,37 @@ int main(int argc,char **argv)
         if(active_page!=last_page && (last_page==UI_SPEAKER||last_page==UI_TTS||
                                       active_page==UI_SPEAKER||active_page==UI_TTS||
                                       active_page==UI_MIC))factory_speaker_cancel();
-        last_page=active_page;
         enum ui_action action=ui_take_action();
+#if KY50_LCD_RST_K13
+        if(active_page==UI_BELL) {
+            static uint64_t back_at;
+            static struct call_view prev;
+            if(last_page!=UI_BELL) {
+                atomic_store(&on_bell,1);
+                atomic_store(&detection_gap,1);
+                factory_speaker_cancel();
+                call_start(settings_dir,good);
+                prev.state=CALL_IDLE;
+                back_at=0;
+            }
+            if(action==UI_ACTION_HANGUP)call_stop();
+            if(action==UI_ACTION_MUTE||action==UI_ACTION_LOUDER||action==UI_ACTION_QUIETER)
+                call_control(action==UI_ACTION_MUTE,(action==UI_ACTION_LOUDER)-(action==UI_ACTION_QUIETER));
+            struct call_view v=call_status();
+            if(v.state!=prev.state||v.seconds!=prev.seconds||v.level!=prev.level||v.muted!=prev.muted) {
+                ui_call_update(v);prev=v;
+            }
+            if(v.state>=CALL_ENDED) {
+                if(!back_at)back_at=now+2200;
+                if(now>=back_at||action==UI_ACTION_HANGUP)ui_show(UI_HOME,0);
+            }
+            action=UI_ACTION_NONE;
+        } else if(last_page==UI_BELL) {
+            call_stop();
+            atomic_store(&on_bell,0);
+        }
+#endif
+        last_page=active_page;
         if(KY50_DEVICE_LICENSE && atomic_load(&needs_license)) {
             enum license_state status=license_poll(now,active_page==UI_HOME && action==UI_ACTION_AUTHORIZE);
             ui_license_update(status);
@@ -953,7 +998,7 @@ int main(int argc,char **argv)
                 printf("ACCESS_RELAY sequence=%u modality=%u seconds=%d rc=%d age_ms=%llu\n",
                     relay_sequence,state->success_modality,state->success_relay_seconds,pulse,
                     (unsigned long long)(ui_monotonic_ms()-state->success_ms));
-                if(KY50_LCD_RST_K13 && relay_sequence && active_page!=UI_MIC)
+                if(KY50_LCD_RST_K13 && relay_sequence && active_page!=UI_MIC && active_page!=UI_BELL)
                     speaker_recognized(relay_sequence,state->success_name);
             }
             /* Submit fully updated labels and button states, not a snapshot
@@ -1038,7 +1083,7 @@ int main(int argc,char **argv)
     if(atomic_load(&worker_stop)==2) rc=1;
 done:
     atomic_store(&worker_stop,1);
-    if(KY50_LCD_RST_K13)factory_mic_leave();
+    if(KY50_LCD_RST_K13){call_close();factory_mic_leave();}
     factory_speaker_cancel();
     if(KY50_DEVICE_LICENSE)license_stop();
     card_watch_poll(0);
