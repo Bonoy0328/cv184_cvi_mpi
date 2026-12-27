@@ -1,5 +1,8 @@
 #include "ky50_features.h"
 #include "ui.h"
+#if KY50_UI_VERSION == 2
+#include "ui_v2/screens.h"
+#endif
 #include "lvgl.h"
 #include "user_ui.h"
 #include "ui_theme.h"
@@ -137,7 +140,7 @@ static void boot_page(void)
 static void standby_page(void)
 {
     rest_layer();
-    topbar();
+    if(KY50_UI_VERSION==1)topbar();
     clock_label=theme_text(root,"",0,237,480,&art_clock,0xf5faff);
     date_label=theme_text(root,"",0,378,480,&ky50_font_24,0xd8e6f6);
     theme_icon(root,&art_touch,168,754,0x94d7ff);
@@ -256,7 +259,7 @@ static void parameter_submit(lv_event_t *e)
 }
 static void parameters_page(void)
 {
-    heading("参数设置",UI_ADVANCED);
+    heading(KY50_UI_VERSION==2?"生物识别":"参数设置",UI_ADVANCED);
     memset(parameter_loaded,0,sizeof(parameter_loaded));memset(parameter_waiting,0,sizeof(parameter_waiting));
     memset(parameter_dirty,0,sizeof(parameter_dirty));parameter_page=0;
     parameter_draft=(PalmParameters){0};face_parameter_draft=(FaceParameters){0};app_parameter_draft=(AppParameters){0};
@@ -428,8 +431,7 @@ static void select_format(int index)
 {
     wg34=index;
     for(int i=0;i<2;i++) {
-        lv_obj_set_style_border_color(formats[i],lv_color_hex(i==index?ACCENT:LINE),0);
-        lv_obj_set_style_bg_color(formats[i],lv_color_hex(i==index?PRIMARY:CARD),0);
+        theme_choice(formats[i],i==index);
     }
 }
 
@@ -454,7 +456,7 @@ static void rtc_test_page(void)
         {"校准 RTC","将系统时间写入外置 RTC",UI_ACTION_RTC_SET}
     };
     heading("",UI_FACTORY);
-    theme_text(root,"RTC测试",82,82,316,&ky50_font_24,TEXT);
+    theme_subtitle(root,"RTC测试");
     lv_obj_t *card=theme_box(root,24,166,432,152,LIST,255,20);
     theme_text(card,"测试结果",0,22,432,&ky50_font_20,MUTED);
     io_fields[IO_RTC]=theme_text(card,"请选择测试项目",8,68,416,&ky50_font_20,ACCENT);
@@ -468,7 +470,7 @@ static void rtc_test_page(void)
 static void wiegand_test_page(void)
 {
     heading("",UI_FACTORY);
-    theme_text(root,"韦根测试",82,82,316,&ky50_font_24,TEXT);
+    theme_subtitle(root,"韦根测试");
     lv_obj_t *card=theme_box(root,24,166,432,118,LIST,255,20);
     theme_text(card,"韦根电平",0,17,432,&ky50_font_20,MUTED);
     io_fields[IO_WG_LEVEL]=theme_text(card,"读取中",0,60,432,&ky50_font_24,ACCENT);
@@ -522,7 +524,7 @@ void ui_tamper_update(enum tamper_stage stage,int level)
 static void tamper_page(void)
 {
     heading("",UI_FACTORY);
-    theme_text(root,"防拆报警测试",82,82,316,&ky50_font_24,TEXT);
+    theme_subtitle(root,"防拆报警测试");
     lv_obj_t *card=theme_box(root,24,166,432,170,LIST,255,20);
     theme_text(card,"防拆开关 SW2",12,29,200,&ky50_font_20,MUTED);
     theme_text(card,"GPIOA14",220,29,200,&ky50_font_20,MUTED);
@@ -622,7 +624,7 @@ void ui_wifi_update(const struct wifi_report *r)
 static void wifi_page(void)
 {
     heading("",UI_FACTORY);
-    theme_text(root,"Wi-Fi 测试",82,82,316,&ky50_font_24,TEXT);
+    theme_subtitle(root,"Wi-Fi 测试");
     lv_obj_t *card=theme_box(root,24,162,432,110,CARD,255,18);
     theme_gradient(card,LIST,255,255);
     wifi.title=theme_text(card,"读取中",10,17,412,&ky50_font_24,ACCENT);
@@ -668,8 +670,7 @@ void ui_speaker_state(enum speaker_state state)
     lv_label_set_text_fmt(speaker_value,"%d / 8",speaker_level);
     for(int i=0;i<8;i++) {
         int selected=i+1==speaker_level;
-        lv_obj_set_style_bg_color(speaker_keys[i],lv_color_hex(selected?PRIMARY:CARD),0);
-        lv_obj_set_style_border_color(speaker_keys[i],lv_color_hex(selected?ACCENT:LINE),0);
+        theme_choice(speaker_keys[i],selected);
         lv_obj_set_style_bg_color(speaker_bars[i],lv_color_hex(i<speaker_level?ACCENT:LINE),0);
         lv_obj_set_state(speaker_keys[i],LV_STATE_DISABLED,busy);
     }
@@ -698,7 +699,7 @@ static void speaker_page(void)
 {
     /* The design kit's title subset lacks 播 and 放. */
     heading("",UI_FACTORY);
-    theme_text(root,"播放设置",82,82,316,&ky50_font_24,TEXT);
+    theme_subtitle(root,"播放设置");
     lv_obj_t *card=theme_box(root,24,178,432,170,LIST,255,20);
     theme_icon(card,&art_speaker,40,45,ACCENT);
     theme_text(card,"音量",62,28,56,&ky50_font_24,TEXT);
@@ -764,8 +765,7 @@ void ui_mic_state(enum mic_state state,unsigned duration_ms,unsigned peak)
     lv_obj_set_style_opa(mic.play,has_clip?255:100,0);
     for(int i=0;i<8;i++) {
         int selected=i+1==mic.level;
-        lv_obj_set_style_bg_color(mic.levels[i],lv_color_hex(selected?PRIMARY:CARD),0);
-        lv_obj_set_style_border_color(mic.levels[i],lv_color_hex(selected?ACCENT:LINE),0);
+        theme_choice(mic.levels[i],selected);
         lv_obj_set_state(mic.levels[i],LV_STATE_DISABLED,busy);
     }
 }
@@ -785,7 +785,7 @@ static void mic_action(lv_event_t *e)
 static void mic_page(void)
 {
     heading("",UI_FACTORY);
-    theme_text(root,"MIC 测试",82,82,316,&ky50_font_24,TEXT);
+    theme_subtitle(root,"MIC 测试");
     lv_obj_t *card=theme_box(root,24,161,432,226,LIST,255,20);
     theme_icon(card,&art_mic,44,44,ACCENT);
     theme_text(card,"录音时长",64,28,110,&ky50_font_24,TEXT);
@@ -828,6 +828,11 @@ static void factory_nav(lv_event_t *e)
 /* Keep the original grid anchored at the top. J19 follows the last key row. */
 enum { GRID_X=14, GRID_Y=188, GRID_W=144, GRID_H=56, GRID_DX=154, GRID_DY=65,
        GRID_ROWS=9, INPUT_Y=GRID_Y+(GRID_ROWS-1)*GRID_DY+GRID_H+14 };
+#if KY50_UI_VERSION == 2
+#define GRID_FONT (&ky_extra_16)
+#else
+#define GRID_FONT (&ky50_font_16)
+#endif
 static lv_obj_t *factory_key(int slot,const char *title,const lv_image_dsc_t *icon,
                              lv_event_cb_t cb,int id)
 {
@@ -843,14 +848,14 @@ static lv_obj_t *factory_key(int slot,const char *title,const lv_image_dsc_t *ic
     if(wireless)wlan_icon(b,20,27,ACCENT);
     int left=icon||wireless?31:0;
     lv_obj_t *label=theme_text(b,title,left,light||is_bell?3:15,GRID_W-left-2,
-                               &ky50_font_16,TEXT);
+                               GRID_FONT,TEXT);
     if(light) {
         int i=id==UI_ACTION_IR_LIGHT;
         light_buttons[i]=b;
         light_titles[i]=label;
-        light_labels[i]=theme_text(b,"",left,27,GRID_W-left-2,&ky50_font_16,MUTED);
+        light_labels[i]=theme_text(b,"",left,27,GRID_W-left-2,GRID_FONT,MUTED);
     } else if(is_bell) {
-        io_fields[IO_BELL]=theme_text(b,"输出 1 秒",left,27,GRID_W-left-2,&ky50_font_16,MUTED);
+        io_fields[IO_BELL]=theme_text(b,"输出 1 秒",left,27,GRID_W-left-2,GRID_FONT,MUTED);
     } else if(cb==factory_action && id==UI_ACTION_RTSP) {
         rtsp_button=b;
         rtsp_title=label;
@@ -860,11 +865,16 @@ static lv_obj_t *factory_key(int slot,const char *title,const lv_image_dsc_t *ic
 
 static void factory_page(void)
 {
+#if KY50_UI_VERSION == 2
+    heading("硬件自检",UI_ADVANCED);
+    source_label=theme_text(root,"",260,32,138,&ky_18,ACCENT);
+#else
     lv_obj_t *back=theme_button(root,6,56,66,60,nav,UI_ADVANCED);
     theme_clear_button(back);
     theme_icon(back,&art_back,33,30,TEXT);
     theme_text(root,"工厂测试",140,70,200,&ky50_font_24,TEXT);
-    source_label=theme_text(root,"",348,74,118,&ky50_font_16,ACCENT);
+    source_label=theme_text(root,"",348,74,118,GRID_FONT,ACCENT);
+#endif
     lv_label_set_text_fmt(source_label,"显示 %s",source_name);
     lv_obj_t *status=theme_box(root,GRID_X,119,452,60,LIST,255,12);
     factory_label=theme_text(status,factory_text,0,0,436,&ky50_font_20,ONLINE);
@@ -908,8 +918,8 @@ static void factory_page(void)
     static const char *names[]={"开门按键","门磁","消防输入"};
     for(int i=0;i<3;i++) {
         lv_obj_t *card=theme_box(root,GRID_X+i*GRID_DX,INPUT_Y,GRID_W,62,LIST,255,12);
-        theme_text(card,names[i],0,5,GRID_W,&ky50_font_16,MUTED);
-        io_fields[IO_KEY+i]=theme_text(card,"读取中",0,32,GRID_W,&ky50_font_16,ACCENT);
+        theme_text(card,names[i],0,5,GRID_W,GRID_FONT,MUTED);
+        io_fields[IO_KEY+i]=theme_text(card,"读取中",0,32,GRID_W,GRID_FONT,ACCENT);
     }
 }
 
@@ -927,13 +937,13 @@ static void key(lv_event_t *e)
     else if(k==11) { if(n) input[n-1]=0; }
     else if(n<sizeof(input)-1) { input[n]='0'+k; input[n+1]=0; }
     lv_label_set_text(input_label,*input?input:"请输入数字");
-    lv_obj_set_style_text_color(input_label,lv_color_hex(*input?TEXT:MUTED),0);
+    lv_obj_set_style_text_color(input_label,lv_color_hex(KY50_UI_VERSION==2?0xffffff:*input?TEXT:MUTED),0);
 }
 void ui_palm_angles(const HandOverlay *hand)
 {
     if(!KY50_ENABLE_PALM||!KY50_SHOW_PALM_ANGLES)return;
     /* Leave the header, recognition messages and bottom controls unobstructed. */
-    int y=694;
+    int y=KY50_UI_VERSION==2 && page==UI_HOME?573:694;
     if(page==UI_PALM_ENROLL) {
         if(user_ui_enrollment_kind()==CREDENTIAL_FINGER)return;
         y=616;
@@ -973,6 +983,10 @@ void ui_show(enum ui_page next,int feature)
 {
     if(!KY50_ENABLE_FACE&&next==UI_FACE_IR_CALIBRATE)next=UI_FACTORY;
     if(!KY50_BIOMETRICS&&next==UI_PARAMETERS)next=UI_ADVANCED;
+#if KY50_UI_VERSION == 2
+    enum ui_page previous=page;
+    if(next==UI_FEATURE && feature==6)next=UI_NET;
+#endif
     if(!upgrade_ui_leave())return;
     user_ui_before_page(next);
     wlan_ui_leave();
@@ -997,6 +1011,15 @@ void ui_show(enum ui_page next,int feature)
     int video=page==UI_HOME||page==UI_CAMERA_PREVIEW||page==UI_FACE_IR_CALIBRATE||page==UI_PALM_ENROLL;
     lv_obj_set_style_bg_color(root,lv_color_hex(BG),0);
     lv_obj_set_style_bg_opa(root,video?0:255,0);
+#if KY50_UI_VERSION == 2
+    if(v2_build(root,page,previous,last_clock)) {
+        if(page==UI_BOOT)boot_start=ui_monotonic_ms();
+        if(page==UI_HOME)show_license();
+        ui_update(last_eth,last_clock,last_cam);
+        printf("UI page=%d V2\n",page);
+        return;
+    }
+#endif
     if(page==UI_BOOT) {boot_page();printf("UI boot\n");return;}
     if(page==UI_STANDBY) {
         standby_page();ui_update(last_eth,last_clock,last_cam);
@@ -1030,8 +1053,8 @@ void ui_show(enum ui_page next,int feature)
         theme_text(bottom,"保持常用距离，缓慢小幅移动\n完成后返回，参数自动保存",24,151,432,&ky50_font_20,MUTED);
         return;
     }
-    if(!video)theme_gradient(theme_box(root,0,0,480,854,0x132946,255,0),BG,255,255);
-    topbar();
+    if(KY50_UI_VERSION==1 && !video)theme_gradient(theme_box(root,0,0,480,854,0x132946,255,0),BG,255,255);
+    if(KY50_UI_VERSION==1)topbar();
     ui_update(last_eth,last_clock,last_cam);
     if(user_ui_build(root,page)) {printf("UI page=%d users\n",page);return;}
     if(page==UI_HOME) {
@@ -1059,14 +1082,30 @@ void ui_show(enum ui_page next,int feature)
             lv_obj_set_style_text_letter_space(caption,1,0);
         }
     } else if(page==UI_INPUT) {
+#if KY50_UI_VERSION == 2
+        heading("密码",UI_HOME);input[0]=0;
+        lv_obj_set_style_bg_color(root,lv_color_hex(0x06152e),0);
+        input_label=theme_text(root,"请输入数字",26,178,428,&ky50_font_24,0xffffff);
+        theme_text(root,"密码验证暂未开放",26,266,428,&ky_18,0xadc3e3);
+#else
         heading("数字输入",UI_HOME);input[0]=0;
         input_label=theme_text(root,"请输入数字",26,206,428,&ky50_font_24,MUTED);
         theme_box(root,26,296,428,1,LINE,255,0);
+#endif
         const char *keys[]={"1","2","3","4","5","6","7","8","9","清空","0","删除"};
         for(int i=0;i<12;i++) {
             int v=i<9?i+1:i==9?10:i==10?0:11;
             lv_obj_t *bt=theme_button(root,25+(i%3)*147,331+(i/3)*125,136,112,key,v);
+#if KY50_UI_VERSION == 2
+            lv_obj_set_style_bg_color(bt,lv_color_hex(0x142844),0);
+            lv_obj_set_style_bg_color(bt,lv_color_hex(0x234260),LV_STATE_PRESSED);
+            lv_obj_set_style_border_color(bt,lv_color_hex(0x29415f),0);
+            lv_obj_set_height(bt,96);
+            lv_obj_t *t=theme_text(bt,keys[i],0,0,134,v<10?&art_number:&ky_23,0xffffff);
+            lv_obj_center(t);
+#else
             theme_key(bt,keys[i],i==11);
+#endif
         }
     } else if(page==UI_ADVANCED) {
         heading("高级设置",UI_MENU);
@@ -1146,6 +1185,7 @@ int ui_init(void)
     pointer=lv_indev_create(); lv_indev_set_type(pointer,LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(pointer,read_pointer);
     wlan_init();
+    puts(KY50_UI_VERSION==2?"KY50 UI V2":"KY50 UI V1");
     ui_show(UI_BOOT,0); return 0;
 }
 void ui_pointer(int x,int y,int down)
@@ -1183,11 +1223,25 @@ void ui_activity(enum ui_activity reason)
     if(page==UI_HOME)last_activity=ui_monotonic_ms();
 }
 
+void ui_resume_boot_frame(void)
+{
+#if KY50_UI_VERSION == 2
+    /* The bootloader already drew the assembled logo. Do not fade it out
+     * and restart from a blank first frame during the keep-DSI handoff. */
+    if(page==UI_BOOT){v2_frame(2500);ui_render();}
+#endif
+}
 void ui_idle_tick(uint64_t now)
 {
     if(page==UI_BOOT) {
         uint64_t age=now>=boot_start?now-boot_start:0;
         /* A missing camera must not make the menu inaccessible. */
+#if KY50_UI_VERSION == 2
+        v2_frame(age);
+        if(age<2800)return;
+        if(last_cam || age>=8000)ui_show(UI_HOME,0);
+        return;
+#endif
         if(last_cam || age>=8000) { ui_show(UI_HOME,0);return; }
         for(int i=0;i<3;i++) {
             int phase=(int)((age+1350-i*180)%1350);
@@ -1224,6 +1278,9 @@ static void update_clock(time_t now)
 
 void ui_update(int eth,time_t now,int cam)
 {
+#if KY50_UI_VERSION == 2
+    v2_update(eth,now,cam);
+#endif
     last_eth=eth;last_clock=now;last_cam=cam;
     if(link_icon && link_state!=eth) {
         uint32_t color=eth>0?(page==UI_HOME?TEXT:ONLINE):(page==UI_HOME?ERROR_FG:OFFLINE);
@@ -1242,12 +1299,19 @@ void ui_update(int eth,time_t now,int cam)
         camera_state=cam;
     }
 }
-void ui_process(void) { upgrade_ui_tick();eth_ui_tick();wlan_ui_tick();lv_timer_handler(); }
+void ui_process(void) { upgrade_ui_tick();eth_ui_tick();wlan_ui_tick();
+#if KY50_UI_VERSION == 2
+    v2_tick();
+#endif
+    lv_timer_handler(); }
 void ui_access_poll(void)
 {
     if(access_snapshot(&access_view,access_view.revision)) {
         user_ui_update(&access_view);
         parameter_refresh();
+#if KY50_UI_VERSION == 2
+        v2_access(&access_view);
+#endif
         if(recognition_label) {
             lv_label_set_text(recognition_label,access_view.recognition);
             lv_obj_set_hidden(recognition_label,!*access_view.recognition);
@@ -1265,6 +1329,9 @@ const char *ui_input_text(void) { return input; }
 void ui_destroy(void)
 {
     wlan_ui_leave();
+#if KY50_UI_VERSION == 2
+    history_shutdown();
+#endif
     wlan_exit();
     user_ui_shutdown();
     lv_deinit(); free(framebuffer);free(drawbuf);framebuffer=drawbuf=NULL;

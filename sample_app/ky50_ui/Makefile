@@ -1,6 +1,14 @@
 SHELL := /bin/bash
 SDK := $(abspath ../../..)
 TOOL := $(SDK)/host-tools/gcc/arm-gnu-toolchain-11.3.rel1-x86_64-arm-none-linux-musleabihf/bin/arm-none-linux-musleabihf-
+# UI generation: 1 = original, 2 = KY50 RGB handoff.
+KY50_UI_VERSION ?= 2
+ifneq ($(words $(KY50_UI_VERSION)),1)
+$(error KY50_UI_VERSION must be 1 or 2)
+endif
+ifeq ($(filter 1 2,$(KY50_UI_VERSION)),)
+$(error KY50_UI_VERSION must be 1 or 2)
+endif
 # Product feature switches. Set each to 0 (off) or 1 (on).
 KY50_ENABLE_FINGERPRINT ?= 0
 KY50_ENABLE_FACE ?= 0
@@ -82,6 +90,9 @@ APP += design_assets.c ui_theme.c ir_exposure.c app_config.c biometric_worker.c 
 ifeq ($(TARGET),board)
 APP += eth_client.c wlan_client.c factory_time.c rtc_clock.c factory_ports.c factory_usb.c
 endif
+ifeq ($(KY50_UI_VERSION),2)
+APP += ui_v2/screens.c ui_v2/history.c ui_v2/fonts.c ui_v2/art.c ui_v2/theme.c
+endif
 APP += wlan_ui.c factory_font.c ports_ui.c upgrade_ui.c
 CPPFLAGS += -I. -Ivendor/lvgl -Ivendor/lvgl/include -DLV_CONF_INCLUDE_SIMPLE -Ivendor/sqlite -Ipva/include
 CFLAGS := -std=gnu11 -O2 -g -ffunction-sections -fdata-sections -Wall -Wextra $(ARCH_FLAGS)
@@ -112,13 +123,13 @@ endif
 # Only the feature-aware objects need recompiling when the selection changes.
 FEATURE_HEADER := build/$(TARGET)/ky50_features.h
 build/$(TARGET)/design_assets.o: assets/design/ky50.bin
-FEATURE_OBJECTS := main ui user_ui preview handpose_bridge display_port factory
+FEATURE_OBJECTS := ui_v2/screens ui_v2/history ui_theme upgrade_ui ports_ui wlan_ui eth_ui main ui user_ui preview handpose_bridge display_port factory
 $(addprefix build/$(TARGET)/,$(addsuffix .o,$(FEATURE_OBJECTS))): $(FEATURE_HEADER)
 CPPFLAGS += -Ibuild/$(TARGET)
 .PHONY: force-features
 $(FEATURE_HEADER): force-features
 	@mkdir -p $(@D)
-	@{ $(foreach f,$(FEATURE_SWITCHES),echo '#define $(f) $($(f))';) \
+	@{ echo '#define KY50_UI_VERSION $(KY50_UI_VERSION)'; $(foreach f,$(FEATURE_SWITCHES),echo '#define $(f) $($(f))';) \
 	   echo '#define KY50_BIOMETRICS (KY50_ENABLE_PALM || KY50_ENABLE_FACE || KY50_ENABLE_FINGERPRINT)'; \
 	   echo '#define KY50_DEVICE_LICENSE (KY50_BIOMETRICS || KY50_ISP_TUNING)'; } > $@.tmp
 	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@

@@ -23,7 +23,7 @@ static lv_obj_t *button(lv_obj_t *root,int x,int w,const char *name,
 static void serial_page(lv_obj_t *root,enum ui_page page,lv_event_cb_t cb)
 {
     int j6=page==UI_UART1,rs485=page==UI_RS485;
-    theme_text(root,j6?"串口1测试 (J6)":rs485?"RS485测试":"RS232测试",82,82,316,&ky50_font_24,TEXT);
+    theme_subtitle(root,j6?"串口1测试 (J6)":rs485?"RS485测试":"RS232测试");
     theme_text(root,j6?"J6   3 TX   /   4 RX   /   2 GND":
                rs485?"J19   11 A   /   9 B   /   13 GND":"J19   17 TX   /   19 RX   /   13 GND",
                14,164,452,&ky50_font_20,ACCENT);
@@ -126,7 +126,7 @@ static lv_obj_t *usb_field(lv_obj_t *root,int y,const char *title)
 void ports_page(lv_obj_t *root,enum ui_page page,lv_event_cb_t cb)
 {
     if(page!=UI_USB_HOST) {serial_page(root,page,cb);return;}
-    theme_text(root,"USB Host测试",82,82,316,&ky50_font_24,TEXT);
+    theme_subtitle(root,"USB Host测试");
     lv_obj_t *status=theme_box(root,24,174,432,144,CARD,255,20);
     theme_text(status,"J8   /   USB Host",0,22,432,&ky50_font_20,MUTED);
     result=theme_text(status,"正在检测",0,73,432,&ky50_font_24,ACCENT);

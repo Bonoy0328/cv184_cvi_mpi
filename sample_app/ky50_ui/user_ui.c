@@ -2,6 +2,9 @@
 #include "user_ui.h"
 #include "ui_theme.h"
 #include "ime.h"
+#if KY50_UI_VERSION == 2
+#include "ui_v2/art.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -65,6 +68,14 @@ static void show_avatar(lv_obj_t *row,const AppUser *u)
             }
         }
     }
+#if KY50_UI_VERSION == 2
+    if(current==UI_USERS){
+        static const lv_image_dsc_t *const avatars[]={
+            &ky_art_av0,&ky_art_av1,&ky_art_av2,&ky_art_av3,&ky_art_av4,&ky_art_av5};
+        theme_icon(row,avatars[u->local_id%6],32,50,TEXT);
+        return;
+    }
+#endif
     theme_icon(row,&art_users_row,41,48,ACCENT);
 }
 static const int registration_enabled[]={KY50_ENABLE_FACE,KY50_ENABLE_PALM,KY50_ENABLE_FINGERPRINT,1,1};
@@ -100,8 +111,14 @@ static void delete_selected(lv_event_t *e)
     if(!c.count){message("请先勾选需要删除的用户");return;}
     if(!submit(&c))message("正在删除用户数据");
 }
+#if KY50_UI_VERSION == 2
+#include "ui_v2/people.inc"
+#endif
 static void users_page(int managing)
 {
+#if KY50_UI_VERSION == 2
+    if(!managing){people_page();return;}
+#endif
     heading(managing?"管理用户":"用户管理",managing?UI_USERS:UI_MENU);
     if(managing) {
         selected_label=message_label;
@@ -223,7 +240,7 @@ static void commit_text(const char *s)
     if(!name_area||tts_busy())return;
     lv_textarea_add_text(name_area,s);
     if(current==UI_TTS)ui_tts_state(TTS_IDLE);
-    else app_utf8_copy(name,sizeof(name),lv_textarea_get_text(name_area));
+    else if(current==UI_USER_NAME)app_utf8_copy(name,sizeof(name),lv_textarea_get_text(name_area));
 }
 static void choose_candidate(lv_event_t *e)
 {
@@ -240,6 +257,13 @@ static void candidate_move(lv_event_t *e)
 }
 static void confirm_name(void)
 {
+#if KY50_UI_VERSION == 2
+    if(current==UI_USER_SEARCH){
+        if(*composition){message("请选择汉字，或切换英文输入");return;}
+        app_utf8_copy(search_term,sizeof search_term,lv_textarea_get_text(name_area));
+        ui_show(UI_USERS,0);return;
+    }
+#endif
     if(creating||data.busy){message("正在保存，请稍候");return;}
     if(*composition){message("请选择汉字，或切换英文输入");return;}
     app_utf8_copy(name,sizeof(name),lv_textarea_get_text(name_area));
@@ -262,11 +286,12 @@ static void name_key(lv_event_t *e)
         }
     }
     if(!strcmp(s,"确认")){confirm_name();return;}
+    if(current==UI_USER_SEARCH&&!strcmp(s,"返回")){ui_show(UI_USERS,0);return;}
     if(!strcmp(s,"返回")){app_utf8_copy(name,sizeof(name),lv_textarea_get_text(name_area));composition[0]=0;ui_show(UI_USER_ID,0);return;}
     if(!strcmp(s,"删除")) {
         size_t n=strlen(composition);if(n)composition[n-1]=0;else lv_textarea_delete_char(name_area);
         if(current==UI_TTS)ui_tts_state(TTS_IDLE);
-        else app_utf8_copy(name,sizeof(name),lv_textarea_get_text(name_area));
+        else if(current==UI_USER_NAME)app_utf8_copy(name,sizeof(name),lv_textarea_get_text(name_area));
         candidate_page=0;update_candidates();return;
     }
     if(!strcmp(s,"中/英")) {
@@ -288,8 +313,9 @@ static void name_key(lv_event_t *e)
 static void text_editor(int speech)
 {
     if(!speech) {
-        heading("输入姓名",UI_USER_ID);
-        theme_text(parent,"姓名可留空，支持中文、字母和数字",20,174,440,&ky50_font_20,MUTED);
+        if(current==UI_USER_SEARCH)heading("搜索人员",UI_USERS);
+        else heading("输入姓名",UI_USER_ID);
+        theme_text(parent,current==UI_USER_SEARCH?"输入姓名或工号，点击确认查询":"姓名可留空，支持中文、字母和数字",20,174,440,&ky50_font_20,MUTED);
     }
     name_area=lv_textarea_create(parent);lv_obj_set_pos(name_area,24,speech?150:218);lv_obj_set_size(name_area,432,speech?98:110);
     lv_obj_set_style_text_font(name_area,&ky50_font_24,0);lv_obj_set_style_text_color(name_area,lv_color_hex(TEXT),0);
@@ -336,8 +362,7 @@ void ui_tts_state(enum tts_status state)
     message(text);
     lv_label_set_text(tts_play_label,tts_busy()?"停止":"播放");
     for(int i=0;i<8;i++) {
-        lv_obj_set_style_bg_color(tts_keys[i],lv_color_hex(i+1==tts_level?PRIMARY:CARD),0);
-        lv_obj_set_style_border_color(tts_keys[i],lv_color_hex(i+1==tts_level?ACCENT:LINE),0);
+        theme_choice(tts_keys[i],i+1==tts_level);
         lv_obj_set_state(tts_keys[i],LV_STATE_DISABLED,tts_busy());
     }
 }
@@ -362,7 +387,7 @@ static void tts_page(void)
 {
     chinese=1;numeric=upper=0;candidate_page=0;composition[0]=0;
     heading("",UI_FACTORY);
-    theme_text(parent,"TTS测试",82,82,316,&ky50_font_24,TEXT);
+    theme_subtitle(parent,"TTS测试");
     lv_obj_set_y(message_label,704);
     text_editor(1);
     theme_text(parent,"音量",10,650,60,&ky50_font_20,TEXT);
@@ -381,7 +406,7 @@ static unsigned enrollment_kind=CREDENTIAL_PALM;
 static void registration_type(lv_event_t *e)
 {
     int type=(int)(intptr_t)lv_event_get_user_data(e);AppUser *u=selected_user();
-    if(type>2){message("此注册方式暂未实现");return;}
+    if(type>2 || !registration_enabled[type]){message(KY50_UI_VERSION==2?"此注册方式暂未开放":"此注册方式暂未实现");return;}
     if(!u||u->deleting){message("用户不可用");return;}
     if((type==2?u->finger_state:type==0?u->face_state:u->palm_state)==CRED_REGISTERED){message("该方式已注册");return;}
     if(type==2&&data.finger_offline){message("指纹模组不可用");return;}
@@ -391,6 +416,9 @@ static void registration_type(lv_event_t *e)
 }
 static void types_page(void)
 {
+#if KY50_UI_VERSION == 2
+    profile_page();return;
+#endif
     heading("选择注册方式",UI_USERS);AppUser *u=selected_user();
     if(!u){message("用户不存在，请返回");return;}
     lv_obj_t *card=theme_box(parent,24,180,432,110,CARD,255,12);show_avatar(card,u);
@@ -443,6 +471,10 @@ static void enroll_page(void)
 }
 void user_ui_before_page(enum ui_page next)
 {
+#if KY50_UI_VERSION == 2
+    if(current==UI_USER_SEARCH||next==UI_USER_SEARCH){composition[0]=0;candidate_page=0;upper=numeric=0;chinese=1;}
+    if(next==UI_MENU||next==UI_HOME){search_term[0]=0;people_filter=0;}
+#endif
     if(current==UI_USER_NAME&&name_area)app_utf8_copy(name,sizeof(name),lv_textarea_get_text(name_area));
     if(current==UI_TTS){composition[0]=0;candidate_page=0;upper=numeric=0;chinese=1;}
     if(current==UI_PALM_ENROLL&&next!=UI_PALM_ENROLL){AccessCommand c={.type=ACCESS_CANCEL};access_submit(&c);}
@@ -452,11 +484,14 @@ void user_ui_before_page(enum ui_page next)
 }
 int user_ui_build(lv_obj_t *root,enum ui_page next)
 {
-    if((next<UI_USERS||next>UI_USERS_MANAGE)&&next!=UI_TTS)return 0;
+    if((next<UI_USERS||next>UI_USERS_MANAGE)&&next!=UI_TTS&&next!=UI_USER_SEARCH)return 0;
     parent=root;
     if(!ime_available)ime_available=ime_load("assets/ime/pinyin.tsv")==0;
     switch(next){case UI_USERS:users_page(0);break;case UI_USERS_MANAGE:users_page(1);break;
     case UI_USER_ID:id_page();break;case UI_USER_NAME:text_editor(0);break;
+#if KY50_UI_VERSION == 2
+    case UI_USER_SEARCH:text_editor(0);lv_textarea_set_text(name_area,search_term);break;
+#endif
     case UI_TTS:tts_page();break;
     case UI_USER_TYPES:types_page();break;case UI_PALM_ENROLL:enroll_page();break;default:break;}
     return 1;

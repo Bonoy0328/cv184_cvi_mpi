@@ -257,7 +257,7 @@ void wlan_ui_open(lv_obj_t *root)
 {
     mode=LISTING;offset=0;
     theme_heading(root,"",back,0);
-    theme_text(root,"Wi-Fi 连接",82,82,316,&ky50_font_24,TEXT);
+    theme_subtitle(root,"Wi-Fi 连接");
     panel=theme_box(root,0,142,480,712,BG,0,0);
     if(!state.scanning)issue(WLAN_SCAN);
     render();
@@ -272,3 +272,5 @@ void wlan_ui_leave(void)
 {
     badge=panel=NULL;clear_password();
 }
+
+int wlan_ui_online(void) { return state.phase==WLAN_ONLINE; }

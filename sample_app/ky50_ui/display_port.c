@@ -19,6 +19,8 @@ static void release_splash(void)
     splash_fd=-1;
 }
 
+int media_display_has_splash(void) { return keep_stream; }
+
 int media_display_start(void)
 {
     /* The startup driver checks the reserved DMA address, stride, timing,

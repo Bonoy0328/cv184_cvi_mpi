@@ -1,5 +1,10 @@
 #include "ui_theme.h"
 #include <string.h>
+#if KY50_UI_VERSION == 2
+#include "ui_v2/screens.h"
+#include "ui_v2/art.h"
+static void go_home(lv_event_t *e) { (void)e; ui_show(UI_HOME,0); }
+#endif
 
 lv_obj_t *theme_box(lv_obj_t *p,int x,int y,int w,int h,uint32_t color,int opa,int radius)
 {
@@ -17,6 +22,9 @@ lv_obj_t *theme_box(lv_obj_t *p,int x,int y,int w,int h,uint32_t color,int opa,i
 
 lv_obj_t *theme_text(lv_obj_t *p,const char *s,int x,int y,int w,const lv_font_t *font,uint32_t color)
 {
+#if KY50_UI_VERSION == 2
+    if(lv_color_to_u32(lv_obj_get_style_bg_color(p,0))==lv_color_to_u32(lv_color_hex(PRIMARY)))color=0xffffff;
+#endif
     lv_obj_t *o=lv_label_create(p);
     lv_obj_remove_style_all(o);
     lv_obj_set_style_text_font(o,font,0);
@@ -60,8 +68,22 @@ void theme_clear_button(lv_obj_t *o)
     lv_obj_set_style_bg_opa(o,150,LV_STATE_PRESSED);
 }
 
+void theme_choice(lv_obj_t *o,int selected)
+{
+    lv_obj_set_style_bg_color(o,lv_color_hex(selected?PRIMARY:CARD),0);
+    lv_obj_set_style_border_color(o,lv_color_hex(selected?ACCENT:LINE),0);
+#if KY50_UI_VERSION == 2
+    for(uint32_t i=0;i<lv_obj_get_child_count(o);i++)
+        lv_obj_set_style_text_color(lv_obj_get_child(o,i),lv_color_hex(selected?0xffffff:TEXT),0);
+#endif
+}
+
 void theme_primary(lv_obj_t *o)
 {
+#if KY50_UI_VERSION == 2
+    for(uint32_t i=0;i<lv_obj_get_child_count(o);i++)
+        lv_obj_set_style_text_color(lv_obj_get_child(o,i),lv_color_hex(0xffffff),0);
+#endif
     lv_obj_set_style_bg_color(o,lv_color_hex(PRIMARY),0);
     lv_obj_set_style_border_color(o,lv_color_hex(0x4099ec),0);
     lv_obj_set_style_bg_color(o,lv_color_hex(0x0c59ac),LV_STATE_PRESSED);
@@ -69,12 +91,34 @@ void theme_primary(lv_obj_t *o)
 
 void theme_heading(lv_obj_t *p,const char *title,lv_event_cb_t cb,int back)
 {
+#if KY50_UI_VERSION == 2
+    lv_obj_t *bar=theme_box(p,0,0,480,90,HEADER,255,0);
+    lv_obj_t *b=theme_button(bar,12,13,64,64,cb,back);
+    theme_clear_button(b);
+    theme_icon(b,&ky_art_back,32,32,TEXT);
+    lv_obj_t *t=theme_text(bar,title,80,44-ky_31.line_height/2,320,&ky_31,TEXT);
+    lv_obj_set_style_text_align(t,LV_TEXT_ALIGN_LEFT,0);
+    b=theme_button(bar,402,13,64,64,go_home,0);
+    theme_clear_button(b);
+    theme_icon(b,&ky_art_home,32,32,TEXT);
+#else
     lv_obj_t *b=theme_button(p,6,62,72,72,cb,back);
     theme_clear_button(b);
     theme_icon(b,&art_back,36,36,TEXT);
     lv_obj_t *t=theme_text(p,title,82,80,316,&art_title,TEXT);
     lv_obj_set_style_text_letter_space(t,2,0);
     theme_box(p,0,141,480,1,0xb0ceff,38,0);
+#endif
+}
+
+void theme_subtitle(lv_obj_t *p,const char *title)
+{
+#if KY50_UI_VERSION==2
+    lv_obj_t *t=theme_text(p,title,80,44-ky_31.line_height/2,318,&ky_31,TEXT);
+    lv_obj_set_style_text_align(t,LV_TEXT_ALIGN_LEFT,0);
+#else
+    theme_text(p,title,82,82,316,&ky50_font_24,TEXT);
+#endif
 }
 
 void theme_gradient(lv_obj_t *o,uint32_t end,int from_opa,int to_opa)
@@ -88,11 +132,11 @@ void theme_gradient(lv_obj_t *o,uint32_t end,int from_opa,int to_opa)
 void theme_key(lv_obj_t *key,const char *value,int erase)
 {
     if(erase) {
-        lv_obj_t *icon=theme_icon(key,&art_erase,0,0,0xc7e2ff);
+        lv_obj_t *icon=theme_icon(key,&art_erase,0,0,(KY50_UI_VERSION==2?ACCENT:0xc7e2ff));
         lv_obj_center(icon);
     } else {
         int digit=strlen(value)==1;
-        lv_obj_t *t=theme_text(key,value,0,0,126,digit?&art_number:&ky50_font_20,digit?TEXT:0xc7e2ff);
+        lv_obj_t *t=theme_text(key,value,0,0,126,digit?&art_number:&ky50_font_20,digit?TEXT:(KY50_UI_VERSION==2?ACCENT:0xc7e2ff));
         lv_obj_center(t);
     }
 }

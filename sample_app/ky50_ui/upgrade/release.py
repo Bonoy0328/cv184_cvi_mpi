@@ -207,7 +207,14 @@ def factory(work,base,version,rec,ubi,dest):
     p12=b'ky50_p12=input\0' in (work/'root/system/ky50-ui/ky50_io.ko').read_bytes()
     rtc78=b' rtc78=%x level='
     p12_fix=p12 and rtc78 in (SOC/'fip.bin').read_bytes()[:86016]
-    if p12_fix:
+    features=(UI/'build/board/ky50_features.h').read_text().splitlines()
+    v2='#define KY50_UI_VERSION 2' in features
+    check((b'KY50 UI V2' if v2 else b'KY50 UI V1') in
+          (work/'root/system/ky50-ui/ky50_ui').read_bytes(), 'Application UI generation mismatch')
+    if v2:
+        check(p12_fix, 'K13/K15 V2 release requires the P12 input fix')
+        dest=dest.with_name(dest.name.replace('k13_k15_online_', 'k13_k15_ui_v2_'))
+    elif p12_fix:
         dest=dest.with_name(dest.name.replace('k13_k15_online_', 'k13_k15_p12_fix_'))
     elif p12:
         dest=dest.with_name(dest.name.replace('k13_k15_', 'k13_k15_p12_input_'))
@@ -222,6 +229,8 @@ def factory(work,base,version,rec,ubi,dest):
     shutil.copytree(base/'tools',dest/'tools')
     rtt=(SDK/'rt-thread/bsp/cvitek/c906_little/rtthread.bin').read_bytes()
     uboot=(UB/'build'/NAME/'u-boot.bin').read_bytes()
+    frame=UB/'board/cvitek/cv184x'/('ky50_frame_v2.rgbz' if v2 else 'ky50_frame.rgbz')
+    check(frame.read_bytes() in uboot,'Rebuild U-Boot with the application KY50_UI_VERSION')
     for name in ('fip.bin','fip_spl.bin'):
         blob=(SOC/name).read_bytes()
         verify_fip(blob,uboot,rtt)
@@ -249,6 +258,10 @@ def factory(work,base,version,rec,ubi,dest):
                 'BL2 起将 P12 设为 PWR_GPIO3 输入，关闭片内上下拉和弱电平保持。\n'
                 '应用启动后可在首页执行 cat /sys/class/misc/ky50-io/p12，预期 mux=3 dir=in。\n'
                 '先在首页测试，再到工厂主页面验证开门。进入工厂页前请松开按键并确保门锁端空载。\n')
+    if v2:
+        notes=notes.replace('菜单 → U盘功能','管理 → U 盘工具 → 固件升级')
+        notes=notes.replace('菜单 → 高级设置 → 工厂测试','管理 → 系统设置 → 硬件自检')
+        notes+='\n界面 V2，开机后进入实时预览，首页空闲 60 秒进入待机。\n'
     (dest/'README.txt').write_text(notes.replace('\n','\r\n'),encoding='utf-8-sig')
     names=sorted(x.relative_to(dest).as_posix() for x in dest.rglob('*') if x.is_file())
     (dest/'SHA256SUMS').write_text(''.join(digest((dest/n).read_bytes()).hex()+'  '+n+'\n' for n in names))

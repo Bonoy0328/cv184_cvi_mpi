@@ -46,7 +46,7 @@ static void save(const char *dir,const char *name)
     /* Optional host-only RGB24 mock scene from the OEM design kit. */
     const char *scene_path=getenv("KY50_PREVIEW_RGB");
     FILE *scene=NULL;
-    if(scene_path && (!strcmp(name,"home") || !strncmp(name,"license-",8))) {
+    if(scene_path && (!strcmp(name,"pass") || !strcmp(name,"fail") || !strcmp(name,"home") || !strncmp(name,"license-",8))) {
         scene=fopen(scene_path,"rb");
         assert(scene);
     }
@@ -181,7 +181,7 @@ int wlan_send(const struct wlan_request *r)
 static void wlan_check(const char *dir)
 {
     lv_obj_t *s=lv_screen_active();
-    assert(find_label(s,"Wi-Fi 连接"));tap(235,365);
+    assert(find_label(s,"Wi-Fi 连接"));tap(235,KY50_UI_VERSION==2?261:365);
     assert(ui_current_page()==UI_WLAN && find_label(s,"KY50-Lab"));save(dir,"wlan");
     tap(384,804);assert(find_label(s,"Lobby"));tap(90,804);
     tap(200,385);assert(find_label(s,"请输入密码"));
@@ -193,8 +193,8 @@ static void wlan_check(const char *dir)
     tap(278,241);assert(mock.phase==WLAN_IDLE && mock.saved.hex[0]);
     tap(278,241);assert(mock.phase==WLAN_ONLINE);
     tap(396,241);save(dir,"wlan-forget");tap(350,500);assert(!mock.saved.hex[0]);
-    tap(222,550);assert(find_label(s,"确认连接此开放网络?"));tap(40,105);
-    tap(40,105);assert(ui_current_page()==UI_FEATURE);
+    tap(222,550);assert(find_label(s,"确认连接此开放网络?"));tap(40,KY50_UI_VERSION==2?45:105);
+    tap(40,KY50_UI_VERSION==2?45:105);assert(ui_current_page()==(KY50_UI_VERSION==2?UI_NET:UI_FEATURE));
     puts("PASS Wi-Fi paging, password masking, connect, disconnect, rejoin and forget");
 }
 static void eth_check(const char *dir)
@@ -202,7 +202,7 @@ static void eth_check(const char *dir)
     lv_obj_t *screen=lv_screen_active();
     test_live=(EthConfig){.value={"192.168.31.84","192.168.31.1","255.255.255.0"}};
     assert(find_label(screen,"ETH 设置"));save(dir,"communication");
-    tap(220,230);assert(ui_current_page()==UI_ETH);
+    tap(220,KY50_UI_VERSION==2?186:230);assert(ui_current_page()==UI_ETH);
     assert(find_label(screen,"192.168.31.84") && find_label(screen,"192.168.31.1") && find_label(screen,"255.255.255.0"));
     save(dir,"eth-dhcp");
     tap(225,268);tap(415,268);tap(94,540);tap(230,806);
@@ -217,15 +217,15 @@ static void eth_check(const char *dir)
     assert(!strcmp(test_saved.value[ETH_IP],"192.168.31.90"));
     assert(!strcmp(test_saved.value[ETH_GATEWAY],"192.168.31.2"));
     assert(!strcmp(test_saved.value[ETH_MASK],"255.255.255.128"));
-    tap(52,100);assert(ui_current_page()==UI_FEATURE);
-    tap(220,230);assert(find_label(screen,"192.168.31.90"));
-    tap(409,269);tap(52,100);tap(220,230);
+    tap(52,KY50_UI_VERSION==2?45:100);assert(ui_current_page()==(KY50_UI_VERSION==2?UI_NET:UI_FEATURE));
+    tap(220,KY50_UI_VERSION==2?186:230);assert(find_label(screen,"192.168.31.90"));
+    tap(409,269);tap(52,KY50_UI_VERSION==2?45:100);tap(220,KY50_UI_VERSION==2?186:230);
     assert(find_label(screen,"192.168.31.90") && applied==1);
     tap(115,190);assert(!find_label(screen,"192.168.31.90"));
     tap(230,806);assert(applied==2 && !test_saved.manual);
     assert(find_label(screen,"等待 DHCP 分配地址"));
     assert(!find_label(screen,"192.168.31.85"));save(dir,"eth-wait");
-    tap(52,100);assert(ui_current_page()==UI_FEATURE);
+    tap(52,KY50_UI_VERSION==2?45:100);assert(ui_current_page()==(KY50_UI_VERSION==2?UI_NET:UI_FEATURE));
     puts("PASS ETH read-only DHCP, lease refresh, manual entry, validation, save, cancel and return to DHCP");
 }
 
@@ -257,7 +257,7 @@ static void license_check(const char *dir)
     assert(find_label(lv_screen_active(),"授权失败，点击重试"));
     tap(390,790);assert(ui_current_page()==UI_MENU);
     assert(!find_label(lv_screen_active(),"设备未授权"));
-    tap(52,100);assert(ui_current_page()==UI_HOME);
+    tap(52,KY50_UI_VERSION==2?45:100);assert(ui_current_page()==UI_HOME);
     tap(240,572);assert(ui_take_action()==UI_ACTION_AUTHORIZE);
     ui_license_update(LICENSE_VERIFIED);step();save(dir,"license-verified");
     assert(find_label(lv_screen_active(),"设备已授权"));
@@ -316,13 +316,13 @@ static void clean_preview_check(const char *dir)
     assert(lv_obj_get_child_count(lv_layer_top())==0);
     /* The kit's top shade extends to y=145. No detection strip or
      * other widgets may cover the transparent camera window. */
-    for(int y=146;y<657;y++)for(int x=0;x<480;x++)assert((ui_pixels()[y*480+x]>>24)==0);
+    for(int y=KY50_UI_VERSION==2?223:146;y<(KY50_UI_VERSION==2?535:657);y++)for(int x=0;x<480;x++)assert((ui_pixels()[y*480+x]>>24)==0);
     unsigned a=ui_pixels()[100*480+210]>>24;
-    assert(a>0 && a<100);
+    assert(a>0 && a<(KY50_UI_VERSION==2?180:100));
     save(dir,"home-no-hand-status");
     HandOverlay hand={.angles_valid=1,.pitch=-12.3f,.yaw=31.5f,.roll=-179.9f};
     uint32_t before[44*UI_WIDTH],visible[44*UI_WIDTH];
-    const uint32_t *row=ui_pixels()+694*UI_WIDTH;
+    const uint32_t *row=ui_pixels()+(KY50_UI_VERSION==2?573:694)*UI_WIDTH;
     memcpy(before,row,sizeof(before));
     ui_palm_angles(&hand);ui_render();
     const int angles=KY50_ENABLE_PALM&&KY50_SHOW_PALM_ANGLES;
@@ -353,6 +353,9 @@ static void clean_preview_check(const char *dir)
                 "PASS palm angle overlay disabled, unchanged home and camera");
     puts("PASS removed detection/status overlays: clean home/preview pixels and empty top layer");
 }
+#if KY50_UI_VERSION == 2
+#include "ui_v2/preview.inc"
+#else
 int main(int argc,char **argv)
 {
     const char *dir=argc>1?argv[1]:"/tmp";char t[96];
@@ -707,3 +710,5 @@ int main(int argc,char **argv)
     }
     ui_destroy();puts("PASS: alpha, UTC+8 midnight, 8 menu routes, real pointer callbacks, digits/delete/clear, 100 page cycles");return 0;
 }
+
+#endif

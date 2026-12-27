@@ -30,8 +30,7 @@ static void render(void)
     int changed=manual!=saved.manual;
     if(manual)for(int i=0;i<ETH_FIELDS;i++)changed|=strcmp(draft.value[i],saved.value[i])!=0;
     for(int i=0;i<2;i++) {
-        lv_obj_set_style_bg_color(modes[i],lv_color_hex(i==manual?PRIMARY:CARD),0);
-        lv_obj_set_style_border_color(modes[i],lv_color_hex(i==manual?ACCENT:LINE),0);
+        theme_choice(modes[i],i==manual);
         lv_obj_set_state(modes[i],LV_STATE_DISABLED,pending);
     }
     for(int i=0;i<ETH_FIELDS;i++) {
@@ -143,7 +142,7 @@ void eth_ui_open(lv_obj_t *root)
     eth_client_read(&saved,&live);
     draft=saved;manual=saved.manual;active=ETH_IP;replace=1;notice=0;refresh_at=0;
     theme_heading(root,"",go_back,0);
-    theme_text(root,"ETH 设置",82,82,316,&ky50_font_24,TEXT);
+    theme_subtitle(root,"ETH 设置");
     for(int i=0;i<2;i++) {
         modes[i]=theme_button(root,22+223*i,160,213,60,mode_click,i);
         theme_text(modes[i],i?"手动设置":"DHCP 自动获取",0,14,213,&ky50_font_24,TEXT);

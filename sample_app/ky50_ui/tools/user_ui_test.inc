@@ -54,6 +54,7 @@ static void tap_name_key(const char *label)
     }
     fprintf(stderr,"Missing name key %s\n",label);abort();
 }
+#if KY50_UI_VERSION == 1
 static void business_check(const char *images)
 {
     char dir[]="/tmp/ky50-user-ui-XXXXXX",path[256];assert(mkdtemp(dir));assert(!access_open_modalities(dir,&test_backend,&ui_face_backend,&ui_finger_backend));
@@ -171,3 +172,5 @@ static void business_check(const char *images)
     snprintf(path,sizeof(path),"%s/avatars",dir);rmdir(path);rmdir(dir);
     puts("PASS real touch flow: numeric ID, pinyin candidate, upper/lower/digit/delete, optional name, registration progress/return/cancel, two checkboxes and delete");
 }
+
+#endif

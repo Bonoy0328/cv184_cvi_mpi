@@ -35,6 +35,7 @@ int media_fingerprint_frame(const VIDEO_FRAME_INFO_S*,uint8_t*);
 void media_scale_stop(void);
 int media_face_color_nv12(const uint8_t *nv12,uint16_t width,uint16_t height,uint8_t *bgr,uint32_t stride);
 void media_face_color_stop(void);
+int media_display_has_splash(void);
 int media_display_start(void);
 int media_display_present(const unsigned char *rgb,const uint32_t *argb);
 void media_display_stop(void);

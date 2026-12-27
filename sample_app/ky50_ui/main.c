@@ -94,13 +94,23 @@ static int page_test_step(uint64_t now)
     if(!active||now<next) return 0;
     unsigned phase=step%4,feature=(step/4)%8;
     if(!down) {
+#if KY50_UI_VERSION == 2
+        x=phase==0?404:phase==1?(feature==0||feature==7?240:128+((feature-1)%2)*224):44;
+        y=phase==0?775:phase==1?(feature==0?185:feature==7?782:355+((feature-1)/2)*149):44;
+#else
         int placeholder=feature>0&&feature<6&&feature!=3;
         x=phase==0?390:phase==1?110+(feature%2)*224:phase==2&&placeholder?240:52;
         y=phase==0?790:phase==1?230+(feature/2)*158:phase==2&&placeholder?522:100;
+#endif
         ui_pointer(x,y,1);down=1;next=now+40;
     } else {
         ui_pointer(x,y,0);down=0;next=now+100;
+#if KY50_UI_VERSION == 2
+        const enum ui_page pages[]={UI_USERS,UI_DOOR,UI_ATTENDANCE,UI_QUERY,UI_DATA,UI_NET,UI_USB_TOOLS,UI_ADVANCED};
+        enum ui_page expected[]={UI_MENU,pages[feature],UI_MENU,UI_HOME};
+#else
         enum ui_page expected[]={UI_MENU,feature==7?UI_ADVANCED:feature==0?UI_USERS:UI_FEATURE,UI_MENU,UI_HOME};
+#endif
         if(ui_current_page()!=expected[phase]) {
             printf("PAGE_TEST FAILED step=%u page=%d\n",step,ui_current_page());active=0;return -1;
         }
@@ -739,6 +749,7 @@ int main(int argc,char **argv)
     ui_render();
     uint64_t display_begin=ui_monotonic_ms();
     disp=1;if(media_display_start()) goto done;
+    if(KY50_UI_VERSION==2 && media_display_has_splash())ui_resume_boot_frame();
     if(media_display_present(rgb,ui_pixels())) goto done;
     uint64_t first_ui=ui_monotonic_ms();
     startup_timing("first_ui",first_ui,"display_start_ms",first_ui-display_begin);

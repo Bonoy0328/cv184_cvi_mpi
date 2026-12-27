@@ -11,7 +11,10 @@ enum ui_page { UI_HOME, UI_MENU, UI_INPUT, UI_FEATURE, UI_TOUCH_TEST,
     UI_USERS, UI_USER_ID, UI_USER_NAME, UI_USER_TYPES, UI_PALM_ENROLL, UI_USERS_MANAGE, UI_PARAMETERS, UI_FACE_IR_CALIBRATE,
     /* Keep existing diagnostic page numbers after removing the old IO page. */
     UI_BOOT=18, UI_STANDBY, UI_SPEAKER, UI_TTS, UI_ETH, UI_WIFI, UI_WLAN, UI_MIC, UI_TAMPER,
-    UI_RTC_TEST, UI_WIEGAND_TEST, UI_RS485, UI_RS232, UI_UART1, UI_USB_HOST };
+    UI_RTC_TEST, UI_WIEGAND_TEST, UI_RS485, UI_RS232, UI_UART1, UI_USB_HOST,
+    UI_DOOR, UI_ATTENDANCE, UI_QUERY, UI_DATA, UI_NET, UI_USB_TOOLS, UI_QR, UI_BELL,
+    UI_ALARM, UI_PORT, UI_SHIFT, UI_DEPARTMENT, UI_RULES, UI_HISTORY, UI_STATS,
+    UI_INFO, UI_LIGHT, UI_SOUND, UI_TIME, UI_DOWNLOAD, UI_UPLOAD, UI_USER_SEARCH, UI_DELAY };
 enum ui_action { UI_ACTION_NONE, UI_ACTION_RGB, UI_ACTION_IR, UI_ACTION_DVP,
     UI_ACTION_RELAY, UI_ACTION_BELL, UI_ACTION_SPEAKER,
     UI_ACTION_WHITE_LIGHT, UI_ACTION_IR_LIGHT, UI_ACTION_FACE_IR_CALIBRATE, UI_ACTION_RTSP, UI_ACTION_IC, UI_ACTION_ID,
@@ -36,6 +39,7 @@ void ui_cancel_pointer(void);
 /* UI thread only. A physical event refreshes idle time or dismisses standby. */
 enum ui_activity { UI_FACE_PRESENT, UI_HAND_PRESENT, UI_ID_PRESENT, UI_IC_PRESENT };
 void ui_activity(enum ui_activity reason);
+void ui_resume_boot_frame(void);
 void ui_idle_tick(uint64_t now);
 void ui_update(int ethernet, time_t now, int camera_ok);
 struct HandOverlay;

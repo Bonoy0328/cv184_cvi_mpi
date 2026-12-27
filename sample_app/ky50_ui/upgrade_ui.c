@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include <stdlib.h>
 #include "ui.h"
 #include "ui_theme.h"
 #include "upgrade_ui.h"
@@ -90,7 +91,7 @@ static pid_t pid;
 static int reader;
 static char output[1024];
 static size_t used;
-static unsigned current_version(void)
+unsigned upgrade_current_version(void)
 {
     unsigned v=0;
     FILE *f=fopen("/etc/ky50-version","r");
@@ -147,11 +148,15 @@ void upgrade_ui_tick(void)
     finish(rc);
 }
 #else
-static unsigned current_version(void){return 2026122307u;}
+unsigned upgrade_current_version(void)
+{
+    const char *version=getenv("KY50_PREVIEW_VERSION");
+    return version?(unsigned)strtoul(version,NULL,10):2026122307u;
+}
 static void launch(int prepare)
 {
     (void)prepare;
-    target=2026122308u;
+    target=upgrade_current_version()+1;
     memset(id,'1',64);id[64]=0;
     finish(OK);
 }
@@ -168,7 +173,7 @@ int upgrade_ui_leave(void)
 static void back(lv_event_t *e)
 {
     (void)e;
-    ui_show(UI_MENU,0);
+    ui_show(KY50_UI_VERSION==2?UI_USB_TOOLS:UI_MENU,0);
 }
 
 static void action(lv_event_t *e)
@@ -192,12 +197,12 @@ static void action(lv_event_t *e)
 void upgrade_ui_show(lv_obj_t *root)
 {
     visible=1;
-    theme_heading(root,"U盘功能",back,UI_MENU);
+    theme_heading(root,KY50_UI_VERSION==2?"U 盘工具":"U盘功能",back,UI_MENU);
     theme_icon(root,&art_tile_usb,240,205,ACCENT);
     theme_text(root,"固件升级",16,252,448,&ky50_font_24,TEXT);
     lv_obj_t *card=theme_box(root,20,314,440,150,LIST,255,16);
     theme_box(card,20,74,400,1,LINE,255,0);
-    unsigned v=current_version();
+    unsigned v=upgrade_current_version();
     for(int i=0;i<2;i++){
         int y=22+i*74;
         lv_obj_t *name=theme_text(card,i?"升级版本":"当前版本",22,y,144,&ky50_font_20,MUTED);
