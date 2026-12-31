@@ -2,6 +2,7 @@
 #include "ui.h"
 #include "pixels.h"
 #include "hand_overlay.h"
+#include "fingerprint_image.h"
 #include "cvi_vpss.h"
 #include "cvi_sys.h"
 #include "cvi_vb.h"
@@ -78,7 +79,7 @@ static int scaler_start(struct scaler *s,unsigned input_w,unsigned input_h,
      * dimensions too. Allocating just stride * original height corrupts UV
      * across VB blocks even if the separate GDC output pool is large enough. */
     const int csc_only=s==&color||s==&face_color;
-    const int rotate_hw=hardware_rotation&&(s==&fingerprint_scaler||format!=PIXEL_FORMAT_YUYV);
+    const int rotate_hw=hardware_rotation;
     unsigned pool_w=rotate_hw&&!csc_only?ALIGN(w,DEFAULT_ALIGN):w;
     unsigned pool_h=rotate_hw&&!csc_only?ALIGN(h,DEFAULT_ALIGN):h;
     pool.u32BlkSize=COMMON_GetPicBufferSize(pool_w,pool_h,ch.enPixelFormat,
@@ -112,9 +113,11 @@ static int start_preview(enum camera_source source)
 {
     const char *csc=getenv("KY50_PREVIEW_CSC");
     scale_source=source;
-    hardware_color=source!=CAMERA_DVP&&hardware_rotation&&(!csc||strcmp(csc,"software"));
-    return scaler_start(&preview,source==CAMERA_DVP?640:1920,source==CAMERA_DVP?480:1080,
-        864,source==CAMERA_DVP?648:486,source==CAMERA_DVP?PIXEL_FORMAT_YUYV:PIXEL_FORMAT_NV21);
+    hardware_color=hardware_rotation&&(!csc||strcmp(csc,"software"));
+    /* DVP is already the exact width of the display after CCW rotation. */
+    if(source==CAMERA_DVP)
+        return scaler_start(&preview,640,480,640,480,PIXEL_FORMAT_YUYV);
+    return scaler_start(&preview,1920,1080,864,486,PIXEL_FORMAT_NV21);
 }
 static int start_scalers(enum camera_source source)
 {
@@ -126,8 +129,8 @@ int media_scale_start_mode(enum camera_source source,int compact)
 {
     compact_buffers=compact;
     const char *rotation=getenv("KY50_ROTATION");
-    /* DVP retains its separately validated software path. RGB and IR share
-     * group0, so it must remain NV21 even when preview switches without restart. */
+    /* Group 0 converts DVP YUYV to NV21 before the CCW rotation.
+     * Group 7 still processes the unscaled fingerprint independently. */
     hardware_rotation=!gdc_blocked&&(!rotation||strcmp(rotation,"software"));
     if(start_scalers(source)) {
         media_scale_stop();
@@ -138,7 +141,7 @@ int media_scale_start_mode(enum camera_source source,int compact)
     }
     printf("ROTATION_PIPELINE algorithm_rotation=%s preview_rotation=%s preview_csc=%s\n",
         algorithm_half.rotated_hw?"GDC CW90":"software CW90",
-        preview.rotated_hw?"GDC CW90":preview.clockwise?"software CW90":"software CCW90",
+        preview.rotated_hw?(preview.clockwise?"GDC CW90":"GDC CCW90"):preview.clockwise?"software CW90":"software CCW90",
         hardware_color?"VPSS RGB888":"software");
     return 0;
 }
@@ -157,30 +160,30 @@ int media_scale_select_preview(enum camera_source source)
         preview.clockwise?"CW90":"CCW90",algorithm_half.started,fingerprint_scaler.started);
     return 0;
 }
-static int display_color(const VIDEO_FRAME_INFO_S *input,uint8_t *rgb,unsigned x,unsigned y)
+static int display_color(const VIDEO_FRAME_INFO_S *input,uint8_t *rgb,unsigned x,unsigned y,unsigned height)
 {
     const VIDEO_FRAME_S *in=&input->stVFrame;
     if(!color.started) {
-        if(scaler_start(&color,in->u32Width,in->u32Height,UI_WIDTH,UI_HEIGHT,PIXEL_FORMAT_NV21)) {
+        if(scaler_start(&color,in->u32Width,in->u32Height,UI_WIDTH,height,PIXEL_FORMAT_NV21)) {
             scaler_stop(&color);return -1;
         }
         /* VPSS adds the frame storage offsets itself; crop is content-relative. */
         VPSS_CROP_INFO_S crop={.bEnable=1,.enCropCoordinate=VPSS_CROP_ABS_COOR,
-            .stCropRect={.s32X=x,.s32Y=y,.u32Width=UI_WIDTH,.u32Height=UI_HEIGHT}};
+            .stCropRect={.s32X=x,.s32Y=y,.u32Width=UI_WIDTH,.u32Height=height}};
         CHECK(CVI_VPSS_SetGrpCrop(color.group,&crop));
-        printf("PREVIEW_CSC hardware VPSS RGB888 input=%ux%u crop=%u,%u %ux%u\n",in->u32Width,in->u32Height,x,y,UI_WIDTH,UI_HEIGHT);
+        printf("PREVIEW_CSC hardware VPSS RGB888 input=%ux%u crop=%u,%u %ux%u\n",in->u32Width,in->u32Height,x,y,UI_WIDTH,height);
     }
     VIDEO_FRAME_INFO_S frame={0};
     CHECK(CVI_VPSS_SendFrame(color.group,input,100));
     CHECK(CVI_VPSS_GetChnFrame(color.group,0,&frame,100));
     VIDEO_FRAME_S *v=&frame.stVFrame;int rc=-1;
     uint8_t *p=NULL;unsigned length=v->u32Stride[0]*v->u32Height;
-    if(v->enPixelFormat!=PIXEL_FORMAT_RGB_888||v->u32Width!=UI_WIDTH||v->u32Height!=UI_HEIGHT||
+    if(v->enPixelFormat!=PIXEL_FORMAT_RGB_888||v->u32Width!=UI_WIDTH||v->u32Height!=height||
         v->u32Stride[0]<UI_WIDTH*3||v->u32Length[0]<length)goto done;
     p=CVI_SYS_MmapCache(v->u64PhyAddr[0],length);
     if(!p||p==MAP_FAILED){p=NULL;goto done;}
     if(CVI_SYS_IonInvalidateCache(v->u64PhyAddr[0],p,length))goto done;
-    for(unsigned row=0;row<UI_HEIGHT;row++)memcpy(rgb+(size_t)row*UI_WIDTH*3,p+(size_t)row*v->u32Stride[0],UI_WIDTH*3);
+    for(unsigned row=0;row<height;row++)memcpy(rgb+(size_t)row*UI_WIDTH*3,p+(size_t)row*v->u32Stride[0],UI_WIDTH*3);
     rc=0;
 done:
     if(p)CVI_SYS_Munmap(p,length);
@@ -208,21 +211,30 @@ static int scaler_frame_once(struct scaler *s,const VIDEO_FRAME_INFO_S *input,
        v->u32Stride[0]<v->u32Width||((rgb||!monochrome)&&(v->u32Stride[1]<v->u32Width||(left|top)&1))) {
         fprintf(stderr,"Unexpected scaled group%d frame %ux%u fmt=%d\n",s->group,v->u32Width,v->u32Height,v->enPixelFormat);goto done;
     }
-    unsigned crop_x=rgb?((s->scaled_height-UI_WIDTH)/2)&~1U:0;
-    unsigned crop_y=rgb?4:0;
-    /* Reverse the original asymmetric margins too (486x864 -> 480x854).
-     * Keep viewport offsets in the same coordinates as the displayed pixels. */
-    if(rgb&&s->clockwise) {
-        crop_x=s->scaled_height-UI_WIDTH-crop_x;
-        crop_y=s->scaled_width-UI_HEIGHT-crop_y;
+    const int dvp=rgb&&scale_source==CAMERA_DVP;
+    unsigned crop_x=0,crop_y=0,pad_y=0;
+    if(dvp) {
+        /* Centre the complete 480x640 image in RGB space. The 107-row
+         * margin is odd, so it must not be applied to NV21 chroma. */
+        if(s->scaled_height!=w||s->scaled_width>UI_HEIGHT)goto done;
+        h=s->scaled_width;
+        pad_y=(UI_HEIGHT-h)/2;
+        memset(rgb,0,(size_t)pad_y*w*3);
+        rgb+=(size_t)pad_y*w*3;
+        memset(rgb+(size_t)h*w*3,0,(size_t)(UI_HEIGHT-h-pad_y)*w*3);
+    } else if(rgb) {
+        /* Preserve the original asymmetric CW90 crop for RGB and IR. */
+        if(s->scaled_height<UI_WIDTH||s->scaled_width<UI_HEIGHT+4)goto done;
+        crop_x=s->scaled_height-UI_WIDTH-(((s->scaled_height-UI_WIDTH)/2)&~1U);
+        crop_y=s->scaled_width-UI_HEIGHT-4;
     }
     if(crop_x+w>s->scaled_height||crop_y+h>s->scaled_width) goto done;
     if(!s->reported++) printf("ROTATED group=%d source=%ux%u stride=%u/%u offsets=L%d R%d T%d B%d rotated=%ux%u copy=%u,%u %ux%u%s\n",
         s->group,v->u32Width,v->u32Height,v->u32Stride[0],v->u32Stride[1],left,right,top,bottom,
-        s->scaled_height,s->scaled_width,crop_x,crop_y,w,h,rgb?" display crop":monochrome?" full IR half-size":" full RGB NV12 half-size");
+        s->scaled_height,s->scaled_width,crop_x,crop_y,w,h,dvp?" full DVP centred":rgb?" display crop":monochrome?" full IR half-size":" full RGB NV12 half-size");
     if(rgb&&!monochrome&&s->rotated_hw&&hardware_color) {
         ts[2]=ts[3]=scale_us();
-        if(!display_color(&out,rgb,crop_x,crop_y)) {ts[4]=scale_us();goto mapped;}
+        if(!display_color(&out,rgb,crop_x,crop_y,h)) {ts[4]=scale_us();goto mapped;}
         /* Keep recognition and preview available if the optional CSC group fails. */
         scaler_stop(&color);hardware_color=0;
         fprintf(stderr,"Preview CSC failed: using software color conversion\n");
@@ -286,9 +298,10 @@ static int scaler_frame_once(struct scaler *s,const VIDEO_FRAME_INFO_S *input,
     ts[4]=scale_us();
 mapped:
     if(view) {
-        view->input_width=HAND_INPUT_WIDTH;view->input_height=HAND_INPUT_HEIGHT;
+        view->input_width=dvp?FINGER_WIDTH:HAND_INPUT_WIDTH;
+        view->input_height=dvp?FINGER_HEIGHT:HAND_INPUT_HEIGHT;
         view->scaled_width=s->scaled_height;view->scaled_height=s->scaled_width;
-        view->crop_x=crop_x;view->crop_y=crop_y;
+        view->crop_x=crop_x;view->crop_y=(int)crop_y-(int)pad_y;
     }
     rc=0;
 done:
@@ -434,7 +447,6 @@ failed:
     face_color_close();pthread_mutex_unlock(&face_color_mutex);return -1;
 }
 
-#include "fingerprint_image.h"
 static int fingerprint_software_frame(const VIDEO_FRAME_INFO_S *input,uint8_t *gray)
 {
     const VIDEO_FRAME_S *v=&input->stVFrame;

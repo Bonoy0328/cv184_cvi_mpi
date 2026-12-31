@@ -45,9 +45,9 @@ if [ -d "$src/spk" ]; then
     cp -R "$src/spk" "$dst/spk"
     chmod 755 "$dst/spk/ky50_play"
     # Only the K13 package owns both DAC pads, even when SPK is idle.
-    if [ -d /sys/module/ky50_ao ] && [ "$(cat /sys/module/ky50_ao/version 2>/dev/null || true)" != "2.1" ]; then
-        # The original one-write player has no streaming ioctls. Never
-        # force removal while the audio device still has an open handle.
+    if [ -d /sys/module/ky50_ao ] && [ "$(cat /sys/module/ky50_ao/version 2>/dev/null || true)" != "2.2" ]; then
+        # 2.2 waits for the speaker amp before the first prompt frame.
+        # Never force removal while the audio device has an open handle.
         rmmod ky50_ao
     fi
     if [ ! -d /sys/module/ky50_ao ]; then
@@ -107,11 +107,16 @@ fi
 # application clears old profiles and both SDK stores once, then uses schema 4. Existing v3 users migrate without deletion.
 for name in ky50_i2c1 ky50_touch ky50_relay ky50_lights ky50_cards; do
     cp "$src/$name.ko" "$dst/$name.ko"
-    # Upgrade only the relay protocol after the old app has closed its fd.
+    # Upgrade device protocols after the old app has closed its fds.
     # Never unload media/VO here. An in-use relay fails safely via rmmod.
-    if [ "$name" = ky50_relay ] && [ -d /sys/module/ky50_relay ] &&
-       [ "$(cat /sys/module/ky50_relay/version 2>/dev/null || true)" != "2.0" ]; then
-        rmmod ky50_relay
+    case "$name" in
+        ky50_relay|ky50_cards) required_version=2.0 ;;
+        ky50_lights) required_version=2.1 ;;
+        *) required_version= ;;
+    esac
+    if [ -n "$required_version" ] && [ -d "/sys/module/$name" ] &&
+       [ "$(cat "/sys/module/$name/version" 2>/dev/null || true)" != "$required_version" ]; then
+        rmmod "$name"
     fi
     if [ ! -d "/sys/module/$name" ]; then
         # Touch must probe after the application's LCD/TP reset sequence.

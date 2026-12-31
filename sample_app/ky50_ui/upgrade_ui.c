@@ -163,6 +163,10 @@ static void launch(int prepare)
 void upgrade_ui_tick(void){}
 #endif
 
+int upgrade_ui_busy(void)
+{
+    return visible && (mode==CHECKING || mode>=PREPARING);
+}
 int upgrade_ui_leave(void)
 {
     if(visible && mode>=PREPARING)return 0;

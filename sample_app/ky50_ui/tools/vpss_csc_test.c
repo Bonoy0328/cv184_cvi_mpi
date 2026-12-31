@@ -61,8 +61,35 @@ done:
     if(pool!=VB_INVALID_POOLID)CVI_VB_DestroyPool(pool);
     return rc;
 }
-/* Exercise the parallel preview transitions without a physical fingerprint
- * sensor. YUYV quadrants have distinct luma and neutral chroma. */
+/* The native DVP test pattern has a bright border and four different
+ * quadrants. CCW90 maps its top-right quadrant to the LCD top-left. */
+static int check_dvp_preview(const uint8_t *rgb,const HandViewport *view)
+{
+    const unsigned top=(UI_HEIGHT-FINGER_HEIGHT)/2;
+    if(view->scaled_width!=FINGER_WIDTH||view->scaled_height!=FINGER_HEIGHT||
+       view->crop_x!=0||view->crop_y!=-(int)top)return -1;
+    for(unsigned y=0;y<UI_HEIGHT;y++) {
+        if(y>=top&&y<top+FINGER_HEIGHT)continue;
+        for(unsigned x=0;x<UI_WIDTH*3;x++)if(rgb[y*UI_WIDTH*3+x]) {
+            fprintf(stderr,"DVP stale margin y=%u byte=%u\n",y,x);return -1;
+        }
+    }
+    const unsigned samples[][3]={
+        {0,100,232},{479,100,232},{100,0,232},{100,639,232},
+        {16,16,86},{463,16,203},{16,623,28},{463,623,144}
+    };
+    for(unsigned i=0;i<sizeof(samples)/sizeof(samples[0]);i++) {
+        unsigned x=samples[i][0],y=top+samples[i][1];
+        for(unsigned c=0;c<3;c++) {
+            int val=rgb[(y*UI_WIDTH+x)*3+c];
+            if(abs(val-(int)samples[i][2])>3) {
+                fprintf(stderr,"DVP x=%u y=%u channel=%u got=%d expected=%u\n",x,y,c,val,samples[i][2]);
+                return -1;
+            }
+        }
+    }
+    return 0;
+}
 static int switch_check(const VIDEO_FRAME_INFO_S *mipi,uint8_t *rgb)
 {
     int rc=1;
@@ -77,7 +104,8 @@ static int switch_check(const VIDEO_FRAME_INFO_S *mipi,uint8_t *rgb)
     if(!src||src==MAP_FAILED||!alg)goto done;
     for(int y=0;y<480;y++)for(int x=0;x<640;x++) {
         int pos=y*1280+x*2;
-        src[pos]=40+50*((y>=240)*2+(x>=320));src[pos+1]=128;
+        int border=x<8||x>=632||y<8||y>=472;
+        src[pos]=border?215:40+50*((y>=240)*2+(x>=320));src[pos+1]=128;
     }
     CHECK(CVI_SYS_IonFlushCache(v->u64PhyAddr[0],src,v->u32Length[0]));
     CHECK(media_scale_start_mode(CAMERA_RGB,1));
@@ -85,8 +113,9 @@ static int switch_check(const VIDEO_FRAME_INFO_S *mipi,uint8_t *rgb)
         int finger=step&1;
         if(step)CHECK(media_scale_select_preview(finger?CAMERA_DVP:CAMERA_RGB));
         for(int n=0;n<4;n++) {
-            CHECK(media_scale_frame(finger?&dvp:mipi,rgb,NULL,0));
-            if(finger&&(abs(rgb[(100*UI_WIDTH+100)*3]-86)>3||abs(rgb[(700*UI_WIDTH+380)*3]-144)>3))goto done;
+            HandViewport view={0};
+            CHECK(media_scale_frame(finger?&dvp:mipi,rgb,&view,0));
+            if(finger&&check_dvp_preview(rgb,&view))goto done;
             if(!finger&&rgb[(100*UI_WIDTH+100)*3+2]<250)goto done;
             CHECK(media_ir_half_frame(mipi,alg));
             if(alg[100*540+100]!=41)goto done;
@@ -96,7 +125,7 @@ static int switch_check(const VIDEO_FRAME_INFO_S *mipi,uint8_t *rgb)
             if(abs(alg[100*480+100]-90)>1||abs(alg[500*480+380]-140)>1)goto done;
         }
     }
-    puts("PASS 20 parallel preview switches, 84 RGB/IR CW90 + fingerprint CCW90 sets");
+    puts("PASS 20 switches, full 480x640 DVP CCW90 with 107-row margins, 84 RGB/IR CW90 + fingerprint CCW90 sets");
     rc=0;
 done:
     media_scale_stop();

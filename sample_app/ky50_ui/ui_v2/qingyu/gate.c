@@ -24,7 +24,7 @@ typedef struct {uint32_t bg,accent; uint16_t start,count;} page_meta_t;
 
 typedef struct {
     Obj *items[MAX_NODES], *camera, *no_video, *clock, *date, *place, *wifi, *lock;
-    Obj *offline, *open, *part[3], *title, *progress;
+    Obj *ethernet, *offline, *open, *part[3], *title, *progress;
 } view_t;
 static struct {
     Obj *root;
@@ -40,7 +40,7 @@ static struct {
     uint32_t start;
     unsigned hour,minute,second;
     bool online, locked, have_status;
-    char time[8], date[64], place[80];
+    char time[sizeof "00:00:00"], date[64], place[80];
 } u;
 
 static void draw_page(gate_page_t page);
@@ -107,9 +107,11 @@ static void clicked(lv_event_t *e){
 }
 void gate_set_time(unsigned h,unsigned m,unsigned s,const char *date){
     if(!u.root||h>=24||m>=60||s>=60)return;
-    if(h!=u.hour||m!=u.minute||u.time[0]=='-'){
+    bool show_seconds=u.managed && u.page==GATE_HOME;
+    if(h!=u.hour||m!=u.minute||(show_seconds && s!=u.second)||u.time[0]=='-'){
         u.hour=h;u.minute=m;
-        snprintf(u.time,sizeof u.time,"%02u:%02u",h,m);
+        if(show_seconds)snprintf(u.time,sizeof u.time,"%02u:%02u:%02u",h,m,s);
+        else snprintf(u.time,sizeof u.time,"%02u:%02u",h,m);
         if(u.v.clock)lv_label_set_text(u.v.clock,u.time);
     }
     if(date && strlen(date)<sizeof u.date && strcmp(date,u.date)){

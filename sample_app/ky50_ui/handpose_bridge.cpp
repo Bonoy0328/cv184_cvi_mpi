@@ -26,6 +26,18 @@ static bool face_color_convert(const unsigned char* nv12,uint16_t w,uint16_t h,u
 }
 static std::atomic<bool> ready;
 static bool face_enabled,finger_enabled;
+extern "C" int ky50StagePalm(int);
+extern "C" int ky50StageFace(int);
+extern "C" int ky50StageFinger(int);
+static int stage_templates(unsigned kind,enum swap_action action)
+{
+    try {
+        if(kind==CREDENTIAL_PALM&&KY50_ENABLE_PALM)return ky50StagePalm(action);
+        if(kind==CREDENTIAL_FACE&&face_enabled)return ky50StageFace(action);
+        if(kind==CREDENTIAL_FINGER&&finger_enabled)return ky50StageFinger(action);
+    }catch(...){}
+    return -1;
+}
 static PalmParameters parameters;
 static FaceParameters face_parameters;
 static std::string filtered_config;
@@ -111,6 +123,8 @@ extern "C" int handpose_start(const char *config)
         }
         ready=start_modules(config,settings);
         if(ready) {
+            access_set_swap(stage_templates);
+            for(unsigned k:{CREDENTIAL_PALM,CREDENTIAL_FACE,CREDENTIAL_FINGER})stage_templates(k,SWAP_CLEAN);
             const char* mode=std::getenv("PVA_FACE_PREPROCESS");if(!mode)mode="direct";
             if(face_enabled&&std::strcmp(mode,"direct")&&std::strcmp(mode,"reference")&&std::strcmp(mode,"vpss")) {
                 std::fprintf(stderr,"Invalid PVA_FACE_PREPROCESS: %s\n",mode);handpose_stop();return -1;

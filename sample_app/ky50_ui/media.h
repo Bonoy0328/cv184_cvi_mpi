@@ -13,6 +13,8 @@ int media_camera_start_mode(enum camera_source source,int all);
 /* On parallel start the MIPI pair is mandatory. A missing DVP selects
  * RGB instead of DVP. Status is 0 only after a verified pipe2 frame. */
 int media_camera_dvp_status(void);
+/* Capture thread only. Retry an offline J7 while both MIPI pipes are live. */
+int media_camera_probe_dvp(void);
 int media_camera_get_dvp(VIDEO_FRAME_INFO_S *frame);
 int media_camera_try_get_dvp(VIDEO_FRAME_INFO_S *frame);
 int media_camera_release_dvp(VIDEO_FRAME_INFO_S *frame);
@@ -36,7 +38,10 @@ void media_scale_stop(void);
 int media_face_color_nv12(const uint8_t *nv12,uint16_t width,uint16_t height,uint8_t *bgr,uint32_t stride);
 void media_face_color_stop(void);
 int media_display_has_splash(void);
+int media_backlight(int level);
+int media_rgb_lv(int *lv100);
 int media_display_start(void);
+enum { MEDIA_DISPLAY_RETRY = 1 }; /* Previous scanout still owns the VB. */
 int media_display_present(const unsigned char *rgb,const uint32_t *argb);
 void media_display_stop(void);
 void media_display_snapshot(const char *path);

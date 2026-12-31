@@ -132,7 +132,7 @@ static void discard_old_data(void)
     assert(!access_open_biometrics(dir,&palm,&face));access_snapshot(&snap,0);
     assert(!snap.ready&&!snap.count&&!hands[55]&&faces[77]);access_close();
     UserStore view;assert(!store_open(&view,path));
-    assert(scalar(view.db,"PRAGMA user_version")==4&&store_templates_reset_pending(&view)==1);
+    assert(scalar(view.db,"PRAGMA user_version")==5&&store_templates_reset_pending(&view)==1);
     assert(!scalar(view.db,"SELECT count(*) FROM users")&&!scalar(view.db,"SELECT count(*) FROM credentials"));
     assert(!scalar(view.db,"SELECT count(*) FROM attendance_events")&&!scalar(view.db,"SELECT count(*) FROM audit_events"));
     int target=0;assert(!store_ir_target_load(&view,&target)&&target==56);store_close(&view);
@@ -357,6 +357,71 @@ static void strong_live_checks(void)
     assert(app_config_load(dir,&old)<0);clean_dir(dir);ir_live_pass=1;rgb_live_fail=0;
     puts("PASS strong live: default on, full neutral-UV NV12, IR false blocks success, independent RGB/IR four combinations, restart IR-only, palm/enrollment unaffected, held success, v3 upgrade and v4 validation");
 }
+static int stage_busy,stage_failed;
+static uint8_t saved[APP_MAX_USERS];
+static int stage_fake(unsigned k,enum swap_action a)
+{
+    uint8_t *db=k==CREDENTIAL_FACE?faces:hands;
+    if(a==SWAP_BEGIN){
+        assert(!stage_busy);stage_busy=1;memcpy(saved,db,sizeof saved);
+    }else{
+        assert(stage_busy);
+        if(a==SWAP_COMMIT&&stage_failed)return -1;
+        if(a==SWAP_ABORT)memcpy(db,saved,sizeof saved);
+        stage_busy=0;
+    }
+    return 0;
+}
+static void replacement_checks(void)
+{
+    char dir[]="/tmp/ky50-replace-XXXXXX",path[256];assert(mkdtemp(dir));
+    snprintf(path,sizeof path,"%s/users.sqlite3",dir);
+    UserStore view;
+    memset(hands,0,sizeof hands);memset(faces,0,sizeof faces);
+    h_match_id=f_match_id=face_remove_error=0;
+    hand_quality=face_quality_status=STATUS_OK;
+    access_context_set(CTX_OFF);access_set_swap(stage_fake);
+    assert(!access_open_biometrics(dir,&palm,&face));assert(!store_open(&view,path));
+    assert(create_user("008")==0);enroll_face(0);enroll_palm(0);
+    AppUser u=get_user(&view,0);
+    int picks=f_picks;
+    AccessCommand again={.type=ACCESS_ENROLL,.modality=CREDENTIAL_FACE,.local_id=0,.replace=1};
+    command(again);assert(!faces[0]&&snap.registering);
+    command((AccessCommand){.type=ACCESS_CANCEL});assert(faces[0]&&!stage_busy);
+    command(again);access_poll(ms+=120001);assert(faces[0]&&!stage_busy);
+    stage_failed=1;command(again);frame(0,1);assert(faces[0]&&!stage_busy&&snap.face_ready&&snap.event==ACCESS_EVENT_ERROR);
+    stage_failed=0;command(again);frame(0,1);assert(faces[0]&&!stage_busy&&snap.event==ACCESS_EVENT_ENROLLED);
+    assert(get_user(&view,0).face_uuid==u.face_uuid&&f_picks==picks);
+    again.modality=CREDENTIAL_PALM;command(again);
+    for(int i=0;i<4;i++)frame(1,0);
+    assert(hands[0]&&!stage_busy&&snap.event==ACCESS_EVENT_ENROLLED);
+    command((AccessCommand){.type=ACCESS_APP_PARAMETERS,.app_parameters={5,5,5,1,0,0}});
+    command((AccessCommand){.type=ACCESS_EDIT,.field=FIELD_PERIOD,.record_id=u.record_id,.from=10,.until=20});
+    access_context_set(CTX_DOOR);access_poll(ms+=300);
+    for(int i=0;i<8;i++)frame(0,1);
+    assert(!snap.success_sequence&&snap.matched==-1);
+    assert(scalar(view.db,"SELECT count(*) FROM attendance_events WHERE method='face'")==1);
+    access_context_set(CTX_OFF);
+    command((AccessCommand){.type=ACCESS_EDIT,.field=FIELD_ADMIN,.record_id=u.record_id,.value=1});
+    access_context_set(CTX_DOOR);access_poll(ms+=300);
+    for(int i=0;i<4;i++)frame(0,1);
+    assert(snap.success_sequence==1&&snap.success_modality==CREDENTIAL_FACE);
+    assert(access_take_admin(ms));
+    access_context_set(CTX_OFF);access_poll(ms+=300);
+    access_context_set(CTX_DOOR);access_poll(ms+=300);
+    for(int i=0;i<6;i++)frame(1,0);
+    assert(snap.success_sequence==2&&snap.success_modality==CREDENTIAL_PALM);
+    assert(access_take_admin(ms));
+    assert(scalar(view.db,"SELECT count(*) FROM attendance_events")==3);
+    access_context_set(CTX_OFF);
+    u=get_user(&view,0);assert(!store_unbind(&view,&u,CREDENTIAL_FACE,1));
+    access_close();assert(!access_open_biometrics(dir,&palm,&face));
+    assert(!faces[0]&&get_user(&view,0).registered==CREDENTIAL_PALM);
+    command((AccessCommand){.type=ACCESS_REMOVE,.modality=CREDENTIAL_PALM,.record_id=u.record_id});
+    assert(snap.event==ACCESS_EVENT_ERROR&&hands[0]);
+    access_close();access_set_swap(NULL);store_close(&view);clean_dir(dir);
+    puts("PASS re-enroll, time denial, face/palm admin door events and attendance, interrupted unbind and last method");
+}
 int main(void)
 {
     parameter_checks();
@@ -476,11 +541,12 @@ int main(void)
     assert(!access_open_biometrics(dir,&palm,&face));enroll_face(2);
     assert(!store_open(&view,path));assert(get_user(&view,1).face_state==CRED_MISSING&&get_user(&view,2).face_uuid==0);
     assert(!store_get_by_template(&view,CREDENTIAL_FACE,0,&mapped)&&mapped.local_id==2);
-    assert(scalar(view.db,"PRAGMA user_version")==4);store_close(&view);access_close();
+    assert(scalar(view.db,"PRAGMA user_version")==5);store_close(&view);access_close();
     clean_dir(dir);
     discard_old_data();
     rapid_reentry_checks();
     strong_live_checks();
+    replacement_checks();
     puts("PASS independent IDs: SDK allocation once per session, same ID/different users, different IDs/same user, modality-aware auth/events/delete/cancel/recovery, per-modality full/invalid IDs, safe reuse and raw palm priority");
     return 0;
 }

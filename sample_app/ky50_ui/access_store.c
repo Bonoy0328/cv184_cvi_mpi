@@ -60,7 +60,7 @@ int store_open(UserStore *s,const char *path)
     if(prepare(s,&q,"PRAGMA user_version")) goto fail;
     if(sqlite3_step(q)==SQLITE_ROW) version=sqlite3_column_int(q,0);
     sqlite3_finalize(q);
-    if(version!=0&&version!=1&&version!=2&&version!=3&&version!=4) { snprintf(s->error,sizeof(s->error),"Unsupported schema %d",version);goto fail; }
+    if(version!=0&&version!=1&&version!=2&&version!=3&&version!=4&&version!=5) { snprintf(s->error,sizeof(s->error),"Unsupported schema %d",version);goto fail; }
     int reset=version==1||version==2;
     if(exec(s,"BEGIN IMMEDIATE"))goto fail;
     /* User explicitly requested discarding v1/v2 data. Keep device parameters,
@@ -107,8 +107,15 @@ int store_open(UserStore *s,const char *path)
         "user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,local_id INTEGER,employee_id TEXT NOT NULL,name TEXT NOT NULL,"
         "action TEXT NOT NULL,detail TEXT NOT NULL,created_utc INTEGER NOT NULL,time_valid INTEGER NOT NULL);"
         "CREATE TABLE IF NOT EXISTS device_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);"
-        "INSERT OR REPLACE INTO device_meta VALUES('schema','4');"
-        "PRAGMA application_id=1264137520; PRAGMA user_version=4;"))goto rollback;
+        "INSERT OR REPLACE INTO device_meta VALUES('schema','5');"
+        "CREATE TABLE IF NOT EXISTS people_groups(id INTEGER PRIMARY KEY AUTOINCREMENT,profile INTEGER NOT NULL,"
+        "name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 32),UNIQUE(profile,name));"
+        "CREATE TABLE IF NOT EXISTS people_slots(group_id INTEGER REFERENCES people_groups ON DELETE CASCADE,"
+        "day INTEGER CHECK(day BETWEEN 0 AND 6),slot INTEGER CHECK(slot BETWEEN 0 AND 2),"
+        "start INTEGER,end INTEGER,PRIMARY KEY(group_id,day,slot));"
+        "CREATE UNIQUE INDEX IF NOT EXISTS card_unique ON credentials(credential_ref) WHERE kind='card' AND state=2 AND credential_ref<>'';"
+        "CREATE TABLE IF NOT EXISTS removals(user_id INTEGER REFERENCES users ON DELETE CASCADE,modality INTEGER,PRIMARY KEY(user_id,modality));"
+        "PRAGMA application_id=1264137520; PRAGMA user_version=5;"))goto rollback;
     if(version==3&&exec(s,"INSERT INTO credentials SELECT * FROM credentials_v3; "
         "INSERT INTO operations SELECT * FROM operations_v3; DROP TABLE operations_v3; DROP TABLE credentials_v3;"))goto rollback;
     if(reset&&exec(s,"INSERT OR REPLACE INTO device_meta VALUES('templates_reset_pending','1')"))goto rollback;
@@ -265,6 +272,8 @@ static void row(sqlite3_stmt *q,AppUser *u)
     u->registered=sqlite3_column_int(q,8);u->palm_state=sqlite3_column_int(q,9);u->face_state=sqlite3_column_int(q,10);
     u->palm_uuid=sqlite3_column_int(q,11);u->face_uuid=sqlite3_column_int(q,12);
     u->finger_state=sqlite3_column_int(q,13);u->finger_uuid=sqlite3_column_int(q,14);
+    u->department=sqlite3_column_int(q,15);u->profile=sqlite3_column_int(q,16);
+    u->valid_from=sqlite3_column_int64(q,17);u->valid_until=sqlite3_column_int64(q,18);
 }
 #define USER_SELECT "SELECT u.id,u.local_id,u.employee_id,u.name,u.avatar_path,u.enabled,u.is_admin,u.state='deleting'," \
     "COALESCE((SELECT sum(CASE c.kind WHEN 'face' THEN 1 WHEN 'palm' THEN 2 WHEN 'fingerprint' THEN 4 WHEN 'card' THEN 8 ELSE 16 END) " \
@@ -272,7 +281,10 @@ static void row(sqlite3_stmt *q,AppUser *u)
     "COALESCE((SELECT state FROM credentials WHERE user_id=u.id AND kind='palm'),0)," \
     "COALESCE((SELECT state FROM credentials WHERE user_id=u.id AND kind='face'),0)," \
     "COALESCE((SELECT template_uuid FROM credentials WHERE user_id=u.id AND kind='palm'),-1)," \
-    "COALESCE((SELECT template_uuid FROM credentials WHERE user_id=u.id AND kind='face'),-1),COALESCE((SELECT state FROM credentials WHERE user_id=u.id AND kind='fingerprint'),0),COALESCE((SELECT template_uuid FROM credentials WHERE user_id=u.id AND kind='fingerprint'),-1) FROM users u "
+    "COALESCE((SELECT template_uuid FROM credentials WHERE user_id=u.id AND kind='face'),-1),COALESCE((SELECT state FROM credentials WHERE user_id=u.id AND kind='fingerprint'),0),COALESCE((SELECT template_uuid FROM credentials WHERE user_id=u.id AND kind='fingerprint'),-1)," \
+    "CASE WHEN u.department='' THEN 0 ELSE coalesce((SELECT id FROM people_groups WHERE profile=0 AND name=u.department),-1) END," \
+    "CASE WHEN u.access_profile='' THEN 0 ELSE coalesce((SELECT id FROM people_groups WHERE profile=1 AND name=u.access_profile),-1) END," \
+    "u.valid_from_utc,u.valid_until_utc FROM users u "
 int store_list(UserStore *s,AppUser *users,int capacity)
 {
     sqlite3_stmt *q=NULL;if(prepare(s,&q,USER_SELECT "ORDER BY u.id DESC"))return -1;
@@ -290,13 +302,17 @@ int store_get(UserStore *s,uint16_t local_id,AppUser *u)
 int store_create(UserStore *s,const char *employee,const char *name,AppUser *out)
 {
     if(!store_employee_valid(employee)||!store_name_valid(name))return -1;
-    AppUser existing[APP_MAX_USERS];int n=store_list(s,existing,APP_MAX_USERS);
-    if(n<0)return -1;
+    sqlite3_stmt *check=NULL;
+    if(prepare(s,&check,"SELECT local_id,employee_id FROM users"))return -1;
     uint8_t used[APP_MAX_USERS]={0};
-    for(int i=0;i<n;i++) {
-        if(!strcmp(existing[i].employee_id,employee))return -2;
-        if(existing[i].local_id<APP_MAX_USERS)used[existing[i].local_id]=1;
+    int step;
+    while((step=sqlite3_step(check))==SQLITE_ROW){
+        if(!strcmp((const char*)sqlite3_column_text(check,1),employee)){sqlite3_finalize(check);return -2;}
+        unsigned slot=sqlite3_column_int(check,0);
+        if(slot<APP_MAX_USERS)used[slot]=1;
     }
+    sqlite3_finalize(check);
+    if(step!=SQLITE_DONE)return -1;
     int local_id;for(local_id=0;local_id<APP_MAX_USERS&&used[local_id];local_id++);
     if(local_id==APP_MAX_USERS)return -3;
     if(exec(s,"BEGIN IMMEDIATE"))return -1;
@@ -315,7 +331,7 @@ int store_create(UserStore *s,const char *employee,const char *name,AppUser *out
     if(finish(s,rc))return -1;
     return store_get(s,local_id,out);
 }
-static const char *modality_name(unsigned kind){return kind==CREDENTIAL_FINGER?"fingerprint":kind==CREDENTIAL_FACE?"face":"palm";}
+static const char *modality_name(unsigned kind){return kind==CREDENTIAL_CARD?"card":kind==CREDENTIAL_PASSWORD?"password":kind==CREDENTIAL_FINGER?"fingerprint":kind==CREDENTIAL_FACE?"face":"palm";}
 int store_get_by_template(UserStore *s,unsigned kind,uint16_t template_uuid,AppUser *u)
 {
     if((kind!=CREDENTIAL_FACE&&kind!=CREDENTIAL_PALM&&kind!=CREDENTIAL_FINGER)||template_uuid>=APP_TEMPLATE_SLOTS)return -1;
@@ -445,7 +461,7 @@ int store_mark_missing_kind(UserStore *s,uint16_t local_id,unsigned kind)
     if(!rc)rc=audit(s,local_id,"template_missing","re-enrollment required");
     return finish(s,rc);
 }
-static int record(UserStore *s,const AppUser *u,float score,uint64_t ms,unsigned kind)
+static int record(UserStore *s,const AppUser *u,float score,uint64_t ms,unsigned kind,const char *denied)
 {
     const int trace=getenv("KY50_TRACE_STALL")!=NULL;
     struct timespec stamp;uint64_t ticks[7]={0};
@@ -469,14 +485,14 @@ static int record(UserStore *s,const AppUser *u,float score,uint64_t ms,unsigned
     if(!rc) {
         if(u) {sqlite3_bind_int64(q,1,u->record_id);sqlite3_bind_int(q,2,u->local_id);}else{sqlite3_bind_null(q,1);sqlite3_bind_null(q,2);}
         sqlite3_bind_text(q,3,u?u->employee_id:"",-1,SQLITE_TRANSIENT);sqlite3_bind_text(q,4,u?u->name:"",-1,SQLITE_TRANSIENT);
-        sqlite3_bind_text(q,5,u?"matched":"unmatched",-1,SQLITE_STATIC);sqlite3_bind_double(q,6,score);
+        sqlite3_bind_text(q,5,denied?denied:u?"matched":"unmatched",-1,SQLITE_TRANSIENT);sqlite3_bind_double(q,6,score);
         sqlite3_bind_int64(q,7,now);sqlite3_bind_int(q,8,now>=1704067200);sqlite3_bind_int64(q,9,ms);sqlite3_bind_text(q,10,modality_name(kind),-1,SQLITE_STATIC);
-        int template_uuid=u?(kind==CREDENTIAL_FINGER?u->finger_uuid:kind==CREDENTIAL_FACE?u->face_uuid:u->palm_uuid):-1;
+        int template_uuid=u&&kind<CREDENTIAL_CARD?(kind==CREDENTIAL_FINGER?u->finger_uuid:kind==CREDENTIAL_FACE?u->face_uuid:u->palm_uuid):-1;
         if(template_uuid>=0)sqlite3_bind_int(q,11,template_uuid);else sqlite3_bind_null(q,11);
         rc=done(s,q);
     }
     RECORD_TICK(4);
-    if(!rc&&u) {
+    if(!rc&&u&&!denied) {
         rc=prepare(s,&q,"UPDATE users SET last_seen_utc=?,last_score=?,recognition_count=recognition_count+1 WHERE id=?");
         if(!rc){sqlite3_bind_int64(q,1,now);sqlite3_bind_double(q,2,score);sqlite3_bind_int64(q,3,u->record_id);rc=done(s,q);}
     }
@@ -490,12 +506,90 @@ static int record(UserStore *s,const AppUser *u,float score,uint64_t ms,unsigned
         (unsigned long long)(ticks[5]-ticks[4]),(unsigned long long)(ticks[6]-ticks[5]),rows,rc);
     return rc;
 }
-int store_record_match(UserStore *s,const AppUser *user,float score,uint64_t ms){return record(s,user,score,ms,CREDENTIAL_PALM);}
-int store_record_unknown(UserStore *s,uint64_t ms){return record(s,NULL,0,ms,CREDENTIAL_PALM);}
+int store_record_match(UserStore *s,const AppUser *user,float score,uint64_t ms){return record(s,user,score,ms,CREDENTIAL_PALM,NULL);}
+int store_record_unknown(UserStore *s,uint64_t ms){return record(s,NULL,0,ms,CREDENTIAL_PALM,NULL);}
 
 int store_prepare_enroll(UserStore *s,uint16_t id,uint16_t template_uuid){return store_prepare_enroll_kind(s,id,CREDENTIAL_PALM,template_uuid);}
 int store_finish_enroll(UserStore *s,uint16_t id,int side){return store_finish_enroll_kind(s,id,side,CREDENTIAL_PALM);}
 int store_cancel_enroll(UserStore *s,uint16_t id,const char *why){return store_cancel_enroll_kind(s,id,why,CREDENTIAL_PALM);}
 int store_mark_missing(UserStore *s,uint16_t id){return store_mark_missing_kind(s,id,CREDENTIAL_PALM);}
-int store_record_match_kind(UserStore *s,const AppUser *u,float score,uint64_t ms,unsigned kind){return record(s,u,score,ms,kind);}
-int store_record_unknown_kind(UserStore *s,uint64_t ms,unsigned kind){return record(s,NULL,0,ms,kind);}
+int store_record_match_kind(UserStore *s,const AppUser *u,float score,uint64_t ms,unsigned kind){return record(s,u,score,ms,kind,NULL);}
+int store_record_unknown_kind(UserStore *s,uint64_t ms,unsigned kind){return record(s,NULL,0,ms,kind,NULL);}
+
+#include "access_people_store.inc"
+
+/* Bulk maintenance is serialized on the same owner as enrollment. Ordinary
+ * deletes stay inside one transaction. Only a confirmed purge of external
+ * templates/avatars needs a durable intent across power loss. */
+int store_data_counts(UserStore *s,DataCounts *out)
+{
+    sqlite3_stmt *q=NULL;
+    if(prepare(s,&q,"SELECT (SELECT count(*) FROM users),"
+        "(SELECT count(*) FROM users WHERE is_admin=1),"
+        "(SELECT count(*) FROM attendance_events),(SELECT count(*) FROM audit_events),"
+        "(SELECT count(*) FROM people_groups WHERE profile=0),"
+        "(SELECT count(*) FROM people_groups WHERE profile=1),"
+        "(SELECT count(*) FROM credentials WHERE state=2),"
+        "(SELECT coalesce(max(kind='face'),0)+2*coalesce(max(kind='palm'),0)+"
+        "4*coalesce(max(kind='fingerprint'),0) FROM credentials WHERE template_uuid IS NOT NULL)"))return -1;
+    if(sqlite3_step(q)!=SQLITE_ROW){sqlite3_finalize(q);return error(s);}
+    memset(out,0,sizeof *out);
+    out->users=sqlite3_column_int(q,0);out->admins=sqlite3_column_int(q,1);
+    out->records=sqlite3_column_int(q,2);out->audits=sqlite3_column_int(q,3);
+    out->departments=sqlite3_column_int(q,4);out->profiles=sqlite3_column_int(q,5);
+    out->credentials=sqlite3_column_int(q,6);out->modalities=sqlite3_column_int(q,7);
+    sqlite3_finalize(q);return 0;
+}
+
+/* Refuse unknown markers. Never infer a request to erase from an error. */
+int store_data_pending(UserStore *s,enum data_action *action,unsigned *mask)
+{
+    sqlite3_stmt *q=NULL;
+    if(prepare(s,&q,"SELECT value FROM device_meta WHERE key='ui.purge.v1'"))return -1;
+    int step=sqlite3_step(q),result=step==SQLITE_DONE?0:-1;
+    if(step==SQLITE_ROW){
+        const char *v=(const char*)sqlite3_column_text(q,0);
+        if(v&&sqlite3_column_bytes(q,0)==3&&(v[0]=='U'||v[0]=='A')&&v[1]==':'&&v[2]>='0'&&v[2]<='7'){
+            *action=v[0]=='U'?DATA_USERS:DATA_ALL;*mask=(unsigned)(v[2]-'0');result=1;
+        }
+    }
+    sqlite3_finalize(q);return result;
+}
+
+int store_data_begin(UserStore *s,enum data_action action,unsigned mask,const DataCounts *reviewed)
+{
+    if(!reviewed||mask>7||exec(s,"BEGIN IMMEDIATE"))return -1;
+    DataCounts now;enum data_action old;unsigned previous;
+    int rc=-1;
+    if(store_data_pending(s,&old,&previous)!=0||store_data_counts(s,&now)||
+       memcmp(&now,reviewed,sizeof now))return finish(s,-1);
+    if(action==DATA_RECORDS){
+        rc=exec(s,"DELETE FROM attendance_events;DELETE FROM audit_events;");
+    }else if(action==DATA_ADMINS){
+        rc=exec(s,"UPDATE users SET is_admin=0,updated_utc=strftime('%s','now') WHERE is_admin=1");
+    }else if(action==DATA_USERS||action==DATA_ALL){
+        sqlite3_stmt *q=NULL;
+        if(((unsigned)now.modalities&~mask)||prepare(s,&q,
+            "INSERT INTO device_meta(key,value) SELECT 'ui.purge.v1',? "
+            "WHERE NOT EXISTS(SELECT 1 FROM operations) AND NOT EXISTS(SELECT 1 FROM removals) "
+            "AND NOT EXISTS(SELECT 1 FROM users WHERE state='deleting')"))return finish(s,-1);
+        char tag[]={action==DATA_USERS?'U':'A',':',(char)('0'+mask),0};
+        sqlite3_bind_text(q,1,tag,-1,SQLITE_TRANSIENT);
+        if(!done(s,q)&&sqlite3_changes(s->db)==1)rc=exec(s,"UPDATE users SET state='deleting'");
+    }
+    return finish(s,rc);
+}
+
+int store_data_finish(UserStore *s,enum data_action action,unsigned mask)
+{
+    if(exec(s,"BEGIN IMMEDIATE"))return -1;
+    enum data_action pending;unsigned required;
+    if(store_data_pending(s,&pending,&required)!=1||action!=pending||mask!=required)return finish(s,-1);
+    /* CASCADE removes credentials. SET NULL preserves the historical name,
+     * identifier and event snapshots for the users-only operation. */
+    int rc=exec(s,"DELETE FROM users WHERE state='deleting'");
+    if(!rc&&action==DATA_ALL)rc=exec(s,"DELETE FROM attendance_events;DELETE FROM audit_events;"
+        "DELETE FROM people_slots;DELETE FROM people_groups;");
+    if(!rc)rc=exec(s,"DELETE FROM device_meta WHERE key='ui.purge.v1' AND NOT EXISTS(SELECT 1 FROM users)");
+    return finish(s,rc||sqlite3_changes(s->db)!=1);
+}

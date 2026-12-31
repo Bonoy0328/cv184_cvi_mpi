@@ -476,7 +476,7 @@ static const lv_font_fmt_txt_dsc_t ff17_desc={
 };
 const lv_font_t gate_font_17={
 #ifdef KY50_QY_FALLBACK
-    .fallback=&ky_extra_19,
+    .fallback=&ky_extra_17,
 #endif
     .get_glyph_dsc=lv_font_get_glyph_dsc_fmt_txt,.get_glyph_bitmap=lv_font_get_bitmap_fmt_txt,
     .line_height=23,.base_line=5,.static_bitmap=1,.dsc=&ff17_desc
@@ -3320,7 +3320,7 @@ static const lv_font_fmt_txt_dsc_t ff21_desc={
 };
 const lv_font_t gate_font_21={
 #ifdef KY50_QY_FALLBACK
-    .fallback=&ky_extra_23,
+    .fallback=&ky_extra_21,
 #endif
     .get_glyph_dsc=lv_font_get_glyph_dsc_fmt_txt,.get_glyph_bitmap=lv_font_get_bitmap_fmt_txt,
     .line_height=28,.base_line=6,.static_bitmap=1,.dsc=&ff21_desc
@@ -8520,7 +8520,7 @@ static const lv_font_fmt_txt_dsc_t ff25_desc={
 };
 const lv_font_t gate_font_25={
 #ifdef KY50_QY_FALLBACK
-    .fallback=&ky_extra_23,
+    .fallback=&ky_extra_25,
 #endif
     .get_glyph_dsc=lv_font_get_glyph_dsc_fmt_txt,.get_glyph_bitmap=lv_font_get_bitmap_fmt_txt,
     .line_height=34,.base_line=7,.static_bitmap=1,.dsc=&ff25_desc
@@ -10677,7 +10677,7 @@ static const lv_font_fmt_txt_dsc_t ff34_desc={
 };
 const lv_font_t gate_font_34={
 #ifdef KY50_QY_FALLBACK
-    .fallback=&ky_extra_30,
+    .fallback=&ky_extra_34,
 #endif
     .get_glyph_dsc=lv_font_get_glyph_dsc_fmt_txt,.get_glyph_bitmap=lv_font_get_bitmap_fmt_txt,
     .line_height=46,.base_line=10,.static_bitmap=1,.dsc=&ff34_desc
@@ -10980,7 +10980,7 @@ static const lv_font_fmt_txt_dsc_t ff39_desc={
 };
 const lv_font_t gate_font_39={
 #ifdef KY50_QY_FALLBACK
-    .fallback=&ky_extra_30,
+    .fallback=&ky_extra_39,
 #endif
     .get_glyph_dsc=lv_font_get_glyph_dsc_fmt_txt,.get_glyph_bitmap=lv_font_get_bitmap_fmt_txt,
     .line_height=53,.base_line=11,.static_bitmap=1,.dsc=&ff39_desc

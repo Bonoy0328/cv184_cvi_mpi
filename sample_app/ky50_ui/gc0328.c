@@ -7,6 +7,8 @@
 #include "media.h"
 #include "cvi_mipi.h"
 #include "cvi_vi.h"
+#include "cvi_vb.h"
+#include "cvi_buffer.h"
 #include <linux/i2c.h>
 #include <linux/i2c-dev.h>
 #include <linux/gpio.h>
@@ -17,8 +19,17 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <time.h>
+static unsigned long long sensor_ms(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC,&t);
+    return t.tv_sec*1000ULL+t.tv_nsec/1000000;
+}
 static int bus=-1,gpio=-1,clock_up,dev_up,pipe_up,started,channel_up;
 static int capture_dev, shared_clocks, receiver_up;
+static VB_POOL dvp_pool=VB_INVALID_POOLID;
+static int pool_attached;
 static volatile uint32_t *mux;
 static const unsigned offsets[]={0xb8,0xbc,0xf0,0x138,0x13c,0x140,0x144,0x148,
     0x14c,0x150,0x154,0x158,0x15c,0x160,0x164};
@@ -79,6 +90,7 @@ static int board_prepare(void)
 }
 static int start(int parallel)
 {
+    unsigned long long begin=sensor_ms();
     capture_dev=parallel?2:0;shared_clocks=parallel;
     const char *wiring=getenv("KY50_DVP_CLOCK_WIRING");
     int swapped=wiring && !strcmp(wiring,"swapped");
@@ -114,17 +126,21 @@ static int start(int parallel)
     }
     printf("GC0328 I2C2/0x21 chip_id=%#x expected=0x9d\n",id);
     if(id!=0x9d) return -1;
+    unsigned long long probed=sensor_ms();
     for(unsigned i=0;i<sizeof(gc0328_regs)/sizeof(gc0328_regs[0]);i++) {
         /* Keep clock/sync/data outputs off until the VI receiver is ready. */
         unsigned char addr=gc0328_regs[i][0];
         CHECK(reg_write(addr,(addr==0xf1||addr==0xf2)?0:gc0328_regs[i][1]));
         if(gc0328_regs[i][0]==0xfe && gc0328_regs[i][1]==0x80) usleep(5000);
     }
-    /* Y Cb Y Cr; VS low-valid, HREF high-valid, falling-edge data launch.
+    /* KY50 J7: page 0 pad drive 0x11 -> 0x13 changes only PCLK
+     * (4 -> 10 mA). Keep DATA at 4 mA, SYNC at 8 mA and MCLK unchanged.
+     * Some modules produce line-width errors at 4 mA even at half speed.
+     * Y Cb Y Cr; VS low-valid, HREF high-valid, falling-edge data launch.
      * 0x46=0x03 gives SOF but no complete frames with this TTL receiver.
      * Page0 0x43 bit0 inverts luminance too: white-background fingerprint.
      * Exact 640x480 crop; outputs stay disabled during VI setup. */
-    static const unsigned char format[][2]={{0xfe,0},{0x43,0x01},{0x44,0x22},{0x46,0x02},
+    static const unsigned char format[][2]={{0xfe,0},{0x24,0x13},{0x43,0x01},{0x44,0x22},{0x46,0x02},
         {0x50,1},{0x51,0},{0x52,0},{0x53,0},{0x54,0},{0x55,1},{0x56,0xe0},
         {0x57,2},{0x58,0x80},{0xf1,0},{0xf2,0}};
     for(unsigned i=0;i<sizeof(format)/sizeof(format[0]);i++) CHECK(reg_write(format[i][0],format[i][1]));
@@ -133,6 +149,7 @@ static int start(int parallel)
             "Rewire clocks and set verified KY50_DVP_CLOCK_WIRING=swapped before capture.\n");
         return -2;
     }
+    unsigned long long configured=sensor_ms();
     VI_DEV_ATTR_S dev={.snrFps=20,.stSize={640,480},.enIntfMode=VI_MODE_BT601,
         .enScanMode=VI_SCAN_PROGRESSIVE,
         .enInputDataType=VI_DATA_TYPE_YUV,.enDataSeq=VI_DATA_SEQ_YUYV,
@@ -148,9 +165,28 @@ static int start(int parallel)
     CHECK(CVI_VI_StartPipe(capture_dev));started=1;
     VI_CHN_ATTR_S channel={.stSize={640,480},.enPixelFormat=PIXEL_FORMAT_YUYV,
         .enDynamicRange=DYNAMIC_RANGE_SDR8,.enVideoFormat=VIDEO_FORMAT_LINEAR,
-        .enCompressMode=COMPRESS_MODE_NONE,.u32Depth=2,.u32BindVbPool=(unsigned)-1};
-    CHECK(CVI_VI_SetChnAttr(capture_dev,0,&channel));CHECK(CVI_VI_EnableChn(capture_dev,0));channel_up=1;
+        .enCompressMode=COMPRESS_MODE_NONE,.u32Depth=parallel?1:2,.u32BindVbPool=(unsigned)-1};
+    CHECK(CVI_VI_SetChnAttr(capture_dev,0,&channel));
+    if(parallel) {
+        /* Keep YUYV out of the shared 1080p pool. SetChnAttr resets the
+         * binding, EnableChn immediately queues VI_CHN_0_BUF blocks. */
+        VB_POOL_CONFIG_S pool={
+            .u32BlkSize=COMMON_GetPicBufferSize(640,480,PIXEL_FORMAT_YUYV,
+                DATA_BITWIDTH_8,COMPRESS_MODE_NONE,DEFAULT_ALIGN),
+            .u32BlkCnt=VI_CHN_0_BUF+channel.u32Depth+1, /* one application frame */
+            .enRemapMode=VB_REMAP_MODE_CACHED};
+        strcpy(pool.acName,"ky50-dvp");
+        dvp_pool=CVI_VB_CreatePool(&pool);
+        if(dvp_pool==VB_INVALID_POOLID) {
+            fprintf(stderr,"GC0328 cannot allocate DVP pool\n");
+            return -1;
+        }
+        CHECK(CVI_VI_AttachVbPool(capture_dev,0,dvp_pool));pool_attached=1;
+    }
+    CHECK(CVI_VI_EnableChn(capture_dev,0));channel_up=1;
     CHECK(reg_write(0xf2,1));CHECK(reg_write(0xf1,7));
+    printf("GC0328 probe_ms=%llu config_ms=%llu vi_ms=%llu\n",
+        probed-begin,configured-probed,sensor_ms()-configured);
     printf("GC0328 streaming 640x480 YUYV BT601, VS low-valid/HREF high-valid, wiring=swapped, inverse=on\n");
     return 0;
 }
@@ -159,10 +195,15 @@ int gc0328_start_parallel(void) { return start(1); }
 void gc0328_stop(void)
 {
     if(channel_up) CVI_VI_DisableChn(capture_dev,0);
+    if(pool_attached){CVI_VI_DetachVbPool(capture_dev,0);pool_attached=0;}
     /* VI needs the final frame boundary to stop; keep PCLK/sync running. */
     if(started) CVI_VI_StopPipe(capture_dev);
     if(pipe_up) CVI_VI_DestroyPipe(capture_dev);
     if(dev_up) CVI_VI_DisableDev(capture_dev);
+    if(dvp_pool!=VB_INVALID_POOLID) {
+        if(CVI_VB_DestroyPool(dvp_pool))fprintf(stderr,"GC0328 release DVP pool failed\n");
+        dvp_pool=VB_INVALID_POOLID;
+    }
     if(bus>=0) { reg_write(0xfe,0);reg_write(0xf1,0);reg_write(0xf2,0);close(bus);bus=-1; }
     if(gpio>=0) power_down(1);
     if(receiver_up) { CVI_MIPI_SetMipiReset(capture_dev,1);receiver_up=0; }

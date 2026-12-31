@@ -34,7 +34,7 @@ CC := gcc
 LINK := $(CC)
 BIN := ui_preview
 APP := ui.c status.c fonts.c settings.c preview.c user_ui.c ime.c access.c access_store.c
-LIBS := -lm -lpthread
+LIBS := -lm -lpthread -l:libsodium.so.23
 else
 CC := $(TOOL)gcc
 CXX := $(TOOL)g++
@@ -84,7 +84,7 @@ RTSP_LIBS := $(RTSP_DIR)/rtsp/lib/libcomp_rtsp.a $(RTSP_DIR)/ringbuffer/lib/libc
 CPPFLAGS += -I$(RTSP_DIR)/rtsp/include
 CPPFLAGS += -DARCH_CV184X
 CPPFLAGS += -I$(SDK)/linux_5.10/build/cv1842hp_wevb_0014a_spinand/arm/usr/include
-LIBS := -static-libstdc++ -static-libgcc -Wl,-Bstatic -L$(SDK)/cvi_mpi/lib -Lpva/lib -Wl,--start-group -lvi -lmipi -lmipi_tx -lsys -lisp -lcvi_bin -lawb -lae -laf -lisp_algo -lvpss -lvo -lgdc $(PVA_LINK) -lvenc $(RTSP_LIBS) -Wl,--end-group -Wl,-Bdynamic \
+LIBS := -static-libstdc++ -static-libgcc -Wl,-Bstatic -L$(SDK)/cvi_mpi/lib -Lpva/lib -Wl,--start-group -lvi -lmipi -lmipi_tx -lsys -lisp -lcvi_bin -lawb -lae -laf -lisp_algo -lvpss -lvo -lgdc $(PVA_LINK) -lsodium -lvenc $(RTSP_LIBS) -Wl,--end-group -Wl,-Bdynamic \
     $(PVA_RUNTIME) -lpthread -lm -latomic -ldl
 endif
 APP += design_assets.c ui_theme.c ir_exposure.c app_config.c biometric_worker.c relay_control.c face_ir_calibration.c eth_ui.c eth_config.c
@@ -92,11 +92,16 @@ ifeq ($(TARGET),board)
 APP += eth_client.c wlan_client.c factory_time.c rtc_clock.c factory_ports.c factory_usb.c
 endif
 ifeq ($(KY50_UI_VERSION),2)
-APP += ui_v2/screens.c ui_v2/history.c ui_v2/fonts.c ui_v2/qingyu/gate.c
+APP := $(filter-out fonts.c,$(APP))
+APP += ui_v2/screens.c ui_v2/light.c ui_v2/history.c ui_v2/fonts.c ui_v2/qingyu/gate.c
+build/$(TARGET)/ui_v2/fonts.o: ui_v2/extra_fonts.bin
 build/$(TARGET)/ui_v2/qingyu/gate.o: CPPFLAGS += -DKY50_QY_PRODUCT=1
 build/$(TARGET)/ui_v2/qingyu/gate.o: ui_v2/qingyu/assets.bin
+else
+APP += factory_font.c
 endif
-APP += wlan_ui.c factory_font.c ports_ui.c upgrade_ui.c sip_config.c sip_ui.c
+APP += wlan_ui.c ports_ui.c upgrade_ui.c sip_config.c sip_ui.c display_light.c
+build/$(TARGET)/access.o: CPPFLAGS += -I$(SDK)/libpva_face/build/cv184x-deps/install/include
 CPPFLAGS += -I. -Ivendor/lvgl -Ivendor/lvgl/include -DLV_CONF_INCLUDE_SIMPLE -Ivendor/sqlite -Ipva/include
 CFLAGS := -std=gnu11 -O2 -g -ffunction-sections -fdata-sections -Wall -Wextra $(ARCH_FLAGS)
 LV_SRC := $(sort $(shell rg --files vendor/lvgl/src -g '*.c'))
@@ -126,7 +131,7 @@ endif
 # Only the feature-aware objects need recompiling when the selection changes.
 FEATURE_HEADER := build/$(TARGET)/ky50_features.h
 build/$(TARGET)/design_assets.o: assets/design/ky50.bin
-FEATURE_OBJECTS := ui_v2/screens ui_v2/history ui_theme upgrade_ui ports_ui wlan_ui eth_ui sip_ui main ui user_ui preview handpose_bridge display_port factory
+FEATURE_OBJECTS := ui_v2/screens ui_v2/light ui_v2/history ui_theme upgrade_ui ports_ui wlan_ui eth_ui sip_ui main ui user_ui preview handpose_bridge display_port factory
 $(addprefix build/$(TARGET)/,$(addsuffix .o,$(FEATURE_OBJECTS))): $(FEATURE_HEADER)
 CPPFLAGS += -Ibuild/$(TARGET)
 .PHONY: force-features
@@ -185,9 +190,20 @@ endef
 $(foreach src,$(SNS_SRC),$(eval $(call sensor_rule,$(src))))
 host:
 	$(MAKE) TARGET=host
-test: host overlay-test access-test exposure-test queue-test biometric-test async-test store-wal-test relay-test fingerprint-test factory-test
+test: host people-test overlay-test access-test exposure-test queue-test biometric-test async-test store-wal-test relay-test fingerprint-test factory-test license-test scanout-test
 	mkdir -p build/previews
 	./ui_preview build/previews
+.PHONY: scanout-test
+scanout-test: tools/scanout_test.c scanout.h pixels.c pixels.h
+	mkdir -p build/tests
+	gcc -I. -std=gnu11 -Wall -Wextra -Werror -O2 tools/scanout_test.c pixels.c -o build/tests/scanout_test
+	./build/tests/scanout_test
+.PHONY: license-test
+license-test:
+	mkdir -p build/tests
+	gcc -std=gnu11 -Wall -Wextra -Werror -O2 -I. -Ipva/include tools/device_license_test.c device_license.c \
+	    -Wl,--wrap=socket,--wrap=ioctl,--wrap=access -o build/tests/device_license
+	./build/tests/device_license
 overlay-test: tools/hand_overlay_test.c hand_overlay.c hand_overlay.h
 	mkdir -p build/tests
 	gcc -I. -Ipva/include -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer tools/hand_overlay_test.c hand_overlay.c -lm -o build/tests/hand_overlay_test
@@ -195,7 +211,7 @@ overlay-test: tools/hand_overlay_test.c hand_overlay.c hand_overlay.h
 access-test:
 	$(MAKE) TARGET=host build/host/vendor/sqlite/sqlite3.o
 	mkdir -p build/tests
-	gcc -I. -Ivendor/sqlite -Ipva/include -std=gnu11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer tools/access_test.c access.c access_store.c biometric_worker.c ir_exposure.c app_config.c face_ir_calibration.c ime.c build/host/vendor/sqlite/sqlite3.o -lm -lpthread -o build/tests/access_test
+	gcc -I. -Ivendor/sqlite -Ipva/include -std=gnu11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer tools/access_test.c access.c access_store.c -I$(SDK)/libpva_face/build/cv184x-deps/install/include -l:libsodium.so.23 biometric_worker.c ir_exposure.c app_config.c face_ir_calibration.c ime.c build/host/vendor/sqlite/sqlite3.o -lm -lpthread -o build/tests/access_test
 	./build/tests/access_test
 exposure-test:
 	mkdir -p build/tests
@@ -288,7 +304,8 @@ ifeq ($(KY50_LCD_RST_K13),1)
 	$(MAKE) -C ../ky50_audio all
 	install -d $(RUNTIME)/spk
 	install -m 755 ../ky50_audio/build/ky50_play $(RUNTIME)/spk/
-	install -m 644 ../ky50_audio/build/module/ky50_{ao,ai}.ko assets/spk/long.wav $(RUNTIME)/spk/
+	install -m 644 ../ky50_audio/build/module/ky50_{ao,ai}.ko assets/spk/long.wav \
+	    $(addprefix assets/spk/,$(shell cut -d '"' -f2 assets/spk/tracks.def)) $(RUNTIME)/spk/
 	install -d $(RUNTIME)/tts
 	install -m 755 build/ky50_zh $(RUNTIME)/tts/
 	install -m 644 $(TTS_ASSETS)/{enc,dec,voc4}_BF16.bmodel $(TTS_ASSETS)/{tables.f32,phone_id_map.txt} $(TTS_SOURCE)/mandarin.tsv $(RUNTIME)/tts/
@@ -389,7 +406,7 @@ queue-test:
 biometric-test:
 	$(MAKE) TARGET=host build/host/vendor/sqlite/sqlite3.o
 	mkdir -p build/tests
-	gcc -I. -Ipva/include -Ivendor/sqlite -std=gnu11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer tools/biometric_test.c access.c access_store.c biometric_worker.c ir_exposure.c app_config.c face_ir_calibration.c build/host/vendor/sqlite/sqlite3.o -lm -lpthread -o build/tests/biometric_test
+	gcc -I. -Ipva/include -Ivendor/sqlite -std=gnu11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer tools/biometric_test.c access.c access_store.c -I$(SDK)/libpva_face/build/cv184x-deps/install/include -l:libsodium.so.23 biometric_worker.c ir_exposure.c app_config.c face_ir_calibration.c build/host/vendor/sqlite/sqlite3.o -lm -lpthread -o build/tests/biometric_test
 	./build/tests/biometric_test
 
 .PHONY: calibration-test
@@ -397,7 +414,7 @@ biometric-test:
 async-test:
 	$(MAKE) TARGET=host build/host/vendor/sqlite/sqlite3.o
 	mkdir -p build/tests
-	gcc -I. -Ipva/include -Ivendor/sqlite -std=gnu11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer tools/async_biometric_test.c access.c access_store.c biometric_worker.c ir_exposure.c app_config.c face_ir_calibration.c build/host/vendor/sqlite/sqlite3.o -lm -lpthread -o build/tests/async_biometric_test
+	gcc -I. -Ipva/include -Ivendor/sqlite -std=gnu11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer tools/async_biometric_test.c access.c access_store.c -I$(SDK)/libpva_face/build/cv184x-deps/install/include -l:libsodium.so.23 biometric_worker.c ir_exposure.c app_config.c face_ir_calibration.c build/host/vendor/sqlite/sqlite3.o -lm -lpthread -o build/tests/async_biometric_test
 	./build/tests/async_biometric_test
 store-wal-test:
 	$(MAKE) TARGET=host build/host/vendor/sqlite/sqlite3.o
@@ -417,5 +434,32 @@ rtsp_check: tools/rtsp_check.c build/board/camera_port.o build/board/gc0328.o bu
 fingerprint-test:
 	$(MAKE) TARGET=host build/host/vendor/sqlite/sqlite3.o
 	mkdir -p build/tests
-	gcc -I. -Ipva/include -Ivendor/sqlite -std=gnu11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer tools/fingerprint_test.c access.c access_store.c biometric_worker.c ir_exposure.c app_config.c face_ir_calibration.c build/host/vendor/sqlite/sqlite3.o -lm -lpthread -o build/tests/fingerprint_test
+	gcc -I. -Ipva/include -Ivendor/sqlite -std=gnu11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer tools/fingerprint_test.c access.c access_store.c -I$(SDK)/libpva_face/build/cv184x-deps/install/include -l:libsodium.so.23 biometric_worker.c ir_exposure.c app_config.c face_ir_calibration.c build/host/vendor/sqlite/sqlite3.o -lm -lpthread -o build/tests/fingerprint_test
 	./build/tests/fingerprint_test
+
+.PHONY: people-test maintenance-test
+people-test: maintenance-test
+maintenance-test:
+	$(MAKE) TARGET=host build/host/vendor/sqlite/sqlite3.o
+	mkdir -p build/tests
+	gcc -I. -Ivendor/sqlite -Ipva/include -I$(SDK)/libpva_face/build/cv184x-deps/install/include \
+	    -std=gnu11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer \
+	    tools/maintenance_test.c access.c access_store.c biometric_worker.c ir_exposure.c app_config.c \
+	    face_ir_calibration.c build/host/vendor/sqlite/sqlite3.o -lm -lpthread -l:libsodium.so.23 -o build/tests/maintenance_test
+	./build/tests/maintenance_test
+
+people-test:
+	$(MAKE) TARGET=host build/host/vendor/sqlite/sqlite3.o
+	mkdir -p build/tests
+	gcc -I. -Ivendor/sqlite -Ipva/include -I$(SDK)/libpva_face/build/cv184x-deps/install/include \
+	    -std=gnu11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer \
+	    tools/people_test.c access.c access_store.c biometric_worker.c ir_exposure.c app_config.c \
+	    face_ir_calibration.c build/host/vendor/sqlite/sqlite3.o -lm -lpthread -l:libsodium.so.23 -o build/tests/people_test
+	./build/tests/people_test
+
+.PHONY: template-stage-test
+people-test: template-stage-test
+template-stage-test:
+	@mkdir -p build/tests
+	g++ -std=c++11 -Wall -Wextra -Werror -I$(SDK)/libpva_face/src/api tools/template_stage_test.cpp -o build/tests/template_stage_test
+	build/tests/template_stage_test

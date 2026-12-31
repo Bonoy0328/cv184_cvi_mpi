@@ -28,6 +28,7 @@
 #include "plat_i2s_subsys.h"
 #include "codec_common.h"
 #include "ky50_stream.h"
+#include "ao_start.h"
 
 #define I2S3_BASE  0x04130000
 #define DAC_BASE   0x0300a000
@@ -36,10 +37,10 @@
 #define SPK_EN     0x03c
 #define AOUTL      0x1c8
 #define AOUTR      0x1cc
-#define PERIOD     (960 * 4)  /* 20 ms, 32 bits per stereo frame */
+#define PERIOD     (AO_ACKS_PER_PERIOD * AO_BURST_FRAMES * 4)
 #define PERIODS    8
 #define RING_SIZE  (PERIOD * PERIODS)
-#define BURST      8
+#define BURST      AO_BURST_FRAMES
 #define LEAD       60
 #define TAIL       15
 #define STREAM_QUEUE (128 * 1024)
@@ -168,13 +169,13 @@ static int setup_audio(void)
 
 /* The CVI DMA driver uses a circular descriptor list. The TX ACK counter
  * advances once per burst of eight 32-bit words. Refill only complete periods
- * behind that hardware position. The first 1.2 s and last 300 ms are quiet.
+ * behind that hardware position. LEAD and TAIL apply to legacy writes only.
  */
 static int stream(const u8 *pcm, size_t len, struct ao_client *s)
 {
 	struct dma_async_tx_descriptor *desc;
 	unsigned int end = s ? UINT_MAX : LEAD + DIV_ROUND_UP(len, PERIOD) + TAIL;
-	unsigned int next = 0, active = 0;
+	unsigned int next = 0, active = 0, prompt_ready = 0;
 	unsigned int filled = PERIODS, played = 0;
 	u32 ack0, ack, flags, status, ctrl = readl(dac + AUDIO_PHY_TXDAC_CTRL0);
 	ktime_t start;
@@ -200,7 +201,7 @@ static int stream(const u8 *pcm, size_t len, struct ao_client *s)
 		usleep_range(3000, 5000);
 		ms = ktime_ms_delta(ktime_get(), start);
 		ack = readl(i2s + DMA_ACK_COUNT) - ack0;
-		played = ack / (PERIOD / (BURST * 4));
+		played = ack / AO_ACKS_PER_PERIOD;
 		flags = readl(i2s + I2S_INT);
 		status = readl(dac + AUDIO_PHY_TXDAC_ANA3);
 		if (signal_pending(current) || (s && READ_ONCE(s->cancel))) {
@@ -211,7 +212,7 @@ static int stream(const u8 *pcm, size_t len, struct ao_client *s)
 			rc = -EPIPE;
 			break;
 		}
-		if (ms > played * 20 + 150 || played * 20 > ms + 150) {
+		if (ms > played * AO_PERIOD_MS + 150 || played * AO_PERIOD_MS > ms + 150) {
 			rc = -ETIMEDOUT;
 			break;
 		}
@@ -222,6 +223,8 @@ static int stream(const u8 *pcm, size_t len, struct ao_client *s)
 			}
 			gpiod_set_raw_value(shutdown_pin, 0);
 			amp_on = true;
+			if (s && !s->call)
+				prompt_ready = ao_prompt_ready(readl(i2s + DMA_ACK_COUNT) - ack0);
 			pr_info("ky50_ao: I2S3 %lu Hz DAC=%#x gain=%u SPK_EN=%d mux=%u/%u\n",
 				clk_get_rate(aud) / 512, status, volume, gpiod_get_raw_value(shutdown_pin),
 				readl(mux + AOUTL) & 7, readl(mux + AOUTR) & 7);
@@ -241,11 +244,10 @@ static int stream(const u8 *pcm, size_t len, struct ao_client *s)
 			bool eof = smp_load_acquire(&s->eof);
 			unsigned int queued = kfifo_len(&s->queue);
 
-			/* The loop above clears retired slots. Write only to future
-			 * slots, leaving the current and two following periods alone.
-			 * DAC ready at 200 ms, then at least 40 ms for the amplifier. */
+			/* DAC ready does not mean the LM4871 has settled. Keep DMA
+			 * clocking silence until it is safe to schedule sample zero. */
 			if (!next && (queued >= (s->call ? 2 : 6) * PERIOD || eof))
-				next = max(12U, played + 3);
+				next = ao_first_period(played, prompt_ready, s->call);
 			if (next && next < played + 3) {
 				s->stats.gaps += played + 3 - next;
 				next = played + 3;
@@ -612,5 +614,5 @@ static void __exit ao_exit(void)
 module_init(ao_init);
 module_exit(ao_exit);
 MODULE_LICENSE("GPL");
-MODULE_VERSION("2.1");
+MODULE_VERSION("2.2");
 MODULE_DESCRIPTION("KY50 CV1842HP I2S3 output test, requires free C24 and C25");

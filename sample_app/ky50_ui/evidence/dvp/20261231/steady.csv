@@ -1,0 +1,5 @@
+uptime_s,vi_irq_count,ir_rx,rgb_rx,dvp_rx,ir_lost,rgb_lost,dvp_lost,ir_vbfail,rgb_vbfail,dvp_vbfail,ir_overflow,rgb_overflow,dvp_overflow,ion_bytes,app_elapsed_s,app_capture_fps,app_display_fps
+266.51,68996,5576,5578,3715,0,0,0,0,0,0,0,0,0,89509888,185,19.96,20.16
+278.43,73276,5934,5936,3953,0,0,0,0,0,0,0,0,0,89509888,195,19.98,19.98
+290.40,77956,6293,6296,4192,0,0,0,0,0,0,0,0,0,89509888,210,19.96,19.96
+302.41,82338,6652,6655,4430,0,0,0,0,0,0,0,0,0,89509888,220,20.09,20.09

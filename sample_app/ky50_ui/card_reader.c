@@ -219,8 +219,32 @@ void card_test_cancel(void)
     }
 }
 
-/* Home/standby use only the presence of a valid frame. Never pass card
- * numbers to the UI, access database, relay or log from this worker. */
+/* A continuous presentation generates one access attempt, while each
+ * valid frame still renews the home idle timer. Preserve latch across pages. */
+static pthread_mutex_t token_lock=PTHREAD_MUTEX_INITIALIZER;
+static char pending_card[33],held[2][33];
+static uint64_t last_seen[2];
+static void observe_card(int kind,const uint8_t *data,size_t len)
+{
+    if(!len||len>10)return;
+    char token[33]={kind==CARD_IC?'C':'D',':'};
+    for(size_t i=0;i<len;i++)snprintf(token+2+i*2,3,"%02X",data[i]);
+    uint64_t now=millis();
+    if(strcmp(held[kind],token)||now-last_seen[kind]>1400){
+        pthread_mutex_lock(&token_lock);
+        if(!*pending_card)memcpy(pending_card,token,sizeof token);
+        pthread_mutex_unlock(&token_lock);
+    }
+    last_seen[kind]=now;
+    memcpy(held[kind],token,sizeof token);
+}
+int card_take(char token[33])
+{
+    pthread_mutex_lock(&token_lock);
+    memcpy(token,pending_card,33);memset(pending_card,0,sizeof pending_card);
+    pthread_mutex_unlock(&token_lock);
+    return !!*token;
+}
 static pthread_t watch_thread;
 static atomic_int watch_events;
 static int watching;
@@ -251,6 +275,7 @@ static void *watch_cards(void *unused)
                 uint8_t uid[10],atqa[2],sak;
                 size_t length;
                 rc=read_uid(ic,uid,&length,atqa,&sak,1);
+                if(rc>0)observe_card(CARD_IC,uid,length);
             }
             int status=rc<0?-errno:0;
             if(status!=ic_status)printf("WAKE_READER IC rc=%d\n",status);
@@ -267,7 +292,7 @@ static void *watch_cards(void *unused)
         if(ready && id>=0) {
             uint8_t data[5];
             int valid=ready>0 && (pfd.revents&POLLIN) && read(id,data,sizeof(data))==(ssize_t)sizeof(data);
-            if(valid)atomic_fetch_or(&watch_events,CARD_EVENT_ID);
+            if(valid){observe_card(CARD_ID,data,sizeof data);atomic_fetch_or(&watch_events,CARD_EVENT_ID);}
             /* The kernel stops its sampler on the first complete EM4100 ID. */
             close(id);id=-1;
             next_id=millis()+(valid?260:2000);
@@ -287,12 +312,14 @@ int card_watch_poll(int enable)
             atomic_store(&cancelled,1);
             pthread_join(watch_thread,NULL);
             watching=0;
+            memset(pending_card,0,sizeof pending_card);
         }
         return 0;
     }
     if(!watching && !running && millis()>=watch_retry_ms) {
         atomic_store(&cancelled,0);
         atomic_store(&watch_events,0);
+        for(int i=0;i<2;i++)if(*held[i])last_seen[i]=millis();
         int rc=pthread_create(&watch_thread,NULL,watch_cards,NULL);
         if(rc) {
             fprintf(stderr,"WAKE_READER worker rc=%d\n",rc);

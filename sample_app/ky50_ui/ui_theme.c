@@ -91,11 +91,11 @@ void theme_primary(lv_obj_t *o)
 void theme_heading(lv_obj_t *p,const char *title,lv_event_cb_t cb,int back)
 {
 #if KY50_UI_VERSION == 2
-    lv_obj_t *bar=theme_box(p,0,0,480,88,HEADER,255,0);
+    lv_obj_t *bar=theme_box(p,0,0,480,88,ui_current_page()==UI_USERS?CARD:HEADER,255,0);
     lv_obj_t *b=theme_button(bar,12,13,64,64,cb,back);
     theme_clear_button(b);
     theme_icon(b,qy_image(QY_BACK),32,32,TEXT);
-    lv_obj_t *t=theme_text(bar,title,80,44-ky_31.line_height/2,320,&ky_31,TEXT);
+    lv_obj_t *t=theme_text(bar,title,85,44-ky_31.line_height/2,315,&ky_31,TEXT);
     lv_obj_set_style_text_align(t,LV_TEXT_ALIGN_LEFT,0);
     b=theme_button(bar,402,13,64,64,go_home,0);
     theme_clear_button(b);
@@ -113,7 +113,7 @@ void theme_heading(lv_obj_t *p,const char *title,lv_event_cb_t cb,int back)
 void theme_subtitle(lv_obj_t *p,const char *title)
 {
 #if KY50_UI_VERSION==2
-    lv_obj_t *t=theme_text(p,title,80,44-ky_31.line_height/2,318,&ky_31,TEXT);
+    lv_obj_t *t=theme_text(p,title,85,44-ky_31.line_height/2,313,&ky_31,TEXT);
     lv_obj_set_style_text_align(t,LV_TEXT_ALIGN_LEFT,0);
 #else
     theme_text(p,title,82,82,316,&ky50_font_24,TEXT);

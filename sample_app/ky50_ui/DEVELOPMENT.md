@@ -1,6 +1,6 @@
 # ky50_ui 开发指南
 
-更新于 2026-12-27，适用于 CV1842HP / KY50、480×854 ST7102 和双 GC2083。默认界面为[晴屿 V2-01](#ky50-qingyu)。五寸 K13/K15 改线板的当前整包为 [V2026122702](#ky50-qingyu-usb)。上一版[对讲烧录版 V2026122701](#ky50-sip-usb)使用 V1。新版菜单、启动排障和实板验收清单见 [UI 与预览开发记录第 36 节](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-qingyu-v2)。
+更新于 2026-12-31，适用于 CV1842HP / KY50 五寸 K13/K15 改线板、480×854 ST7102 和双 GC2083。默认界面为[晴屿 V2-01](#ky50-qingyu)。当前完整 USB 烧录版为 [V2026123101](#ky50-dvp-release)。[开发进度与实板验收清单](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-progress)区分了主机测试、隔离库实测和烧录后冷启动。
 
 <a id="ky50-current"></a>
 
@@ -8,13 +8,19 @@
 
 | 接手任务 | 当前实现和入口 |
 |---|---|
+| J7 指纹头与预览 | [第 32 节](#ky50-dvp-start)记录三路启停、DVP 独立缓冲池和首次出图时间。见 [V2026123101 成品校验](#ky50-dvp-release)。 |
+| 显示与补光 | [第 27 节](#ky50-light)说明 V2 计时、唤醒、白光策略、LCD 调光和灯控与读卡模块的配套要求。 |
+| 当前发布与复现 | [第 31 节](#ky50-spk-flat)记录 V2026122903 的滤波默认值和发布校验。[第 30 节](#ky50-spk-stress)记录 SPK 压力测试及 V2026122902 的两个包。[第 29 节](#ky50-usb-2807)记录门铃补字，构建参数见[第 28 节](#ky50-usb-2806)。[第 24 节](#ky50-admin-home)记录首页管理员验证。[第 23 节](#ky50-personnel-v5)记录三算法构建开关、静态库同步与重新链接。[第 22 节](#ky50-qingyu-usb)保留首版打包命令和[板端只读核对步骤](#ky50-qingyu-check)。 |
+| 首页与管理中心 | [people_ui.inc](people_ui.inc) 处理 2 秒提示和菜单入口，[access.c](access.c) 记录管理员身份并限定 30 秒内进入一次。管理员与普通用户共用正常开门流程。 |
+| 人员与权限 | [人员库 schema 5 和操作说明](USER_DATABASE.md)涵盖五种验证方式、有效期、部门、每周时段组与模板恢复。[第 23 节](#ky50-personnel-v5)记录上一版迁移和测试。 |
 | 相机热启动和对讲 | [双 GC2083 热启动](#ky50-hot-restart)要求应用与 VI 配套。[门铃对讲配置、接听端和测试](SIP_RTP.md)说明接听地址、通话和音视频排障。 |
-| 界面与主机预览 | [晴屿 V2-01](#ky50-qingyu) 记录资源、页面和预览方法。[第 22 节](#ky50-qingyu-usb) 记录整包构建和[板端版本核对](#ky50-qingyu-check)。[第 20 节](#ky50-ui-v2) 只对应旧 V2。 |
+| 界面与主机预览 | [晴屿 V2-01](#ky50-qingyu) 记录资源、页面和预览方法。[第 25 节](#ky50-people-layout)记录人员图标和字体维护。[第 20 节](#ky50-ui-v2) 只对应旧 V2。 |
 | 复现 RTC 版 | 先核对 J10.12 LCD_RST 已改接 K13，U15 第 12 脚 WIFI_CHIP_EN 已改接 K15。按第 10 节构建应用，按 [README 的 K13 构建步骤](README.md#ky50-k13-build) 构建配套引导和文件系统。[USB 包和验收清单](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-rtc-usb) |
 | RTC 时钟 | [首页与待机时间源](README.md#ky50-rtc)由 [rtc_clock.c](rtc_clock.c) 维护，网络授时见 [factory_time.c](factory_time.c)，U7 读写见 [factory_rtc.c](factory_rtc.c)。[工厂复测与排障](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-rtc-check) |
 | 显示与摄像头 | 提前显示使用 `keep-dsi`。RGB、IR 必需，显示和算法输入同向。J7 可选，离线时保留指纹模板和双摄业务。[切换与降级记录](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-camera-rotation) |
 | 掌静脉 | [R7、三维角度和同帧校验](../../../libpva_face/掌静脉开发与维护记录.md)。异步提交时复制整个 `HandPoseRes_t` 和同帧 Y。角度文字仅供调试，本次交付关闭 |
-| 成功播报 | 三种生物识别共用成功事件。K13 播报注册姓名，缺失时只说“你好，识别成功”。[第 15 节](#ky50-k13-audio) 说明如何修改、测试和定位异常 |
+| SPK 和高级音效 | [第 26.7 节](#ky50-dnvqe)记录 19 个音源和 DnVQE。[首字保护](../ky50_audio/README.md)由输出驱动 2.2 实现。[中文声码器对照](../../../../Doc/CV184X_TTS开发记录与应用集成指南.md#ky50-tts-2806)说明保留 MB-MelGAN 的依据。 |
+| 成功播报 | 三种生物识别、门禁卡和密码共用成功事件。K13 播报注册姓名，缺失时只说“你好，识别成功”。[第 15 节](#ky50-k13-audio) 说明如何修改、测试和定位异常 |
 | 工厂页与待机 | [待机唤醒](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-ui-standby) 和身份确认独立。[K15 Wi-Fi 连接](README.md#ky50-wlan)已通过实板扫描、WPA2、DHCP、重连和忘记网络测试。原厂 RTL8189FS 驱动随 K15 运行目录部署，旧 L14 版本单独选择。RTL8189FTV 无蓝牙测试 |
 
 ### 1.1 早期验收记录（2026-11）
@@ -758,8 +764,8 @@ python3 -B upgrade/release.py --factory-only \
 
 - 原稿为 `Doc/界面设计/晴屿_V2-01_软件部署包_LVGL9.6.0.zip`。使用 [qingyu](ui_v2/qingyu/) 的单款资源、字体、布局和组件。V2 通过 [host.inc](ui_v2/qingyu/host.inc) 把 2,251,868 字节的 `assets.bin` 按 4 字节对齐编入 ELF，初始化时检查长度、对齐和 CRC32 `EADF16AD`。无需另拷资源。V1 不链接该组件。板端构建不定义 `QY_DESKTOP_FIXTURES`。
 - [ui.c](ui.c) 统一管理页面切换、计时、授权、唤醒和退出清理。晴屿组件在产品模式不启动自己的定时跳转。[screens.c](ui_v2/screens.c) 负责动作分派、文案和状态绑定。需要更新交接包时，按包内 `docs/页面动作.csv` 和 `docs/文本与开关.csv` 复核动作名、页面节点序号和触点。新增固定文案后执行 `python3 tools/v2_fonts.py` 生成补字，保留 [字体许可证](ui_v2/qingyu/FONT-LICENSE.txt)。
-- 开机播放帆船动画。应用从进入 `UI_BOOT` 起计时，满 2.8 秒且有图像时进入预览。到 8 秒仍无图像也进入首页，保留设置入口。首页默认 RGB，继续使用工厂页保存的源和原有 DVP 缺失回退。显示和算法旋转逻辑不变。保留实时预览及跟随框，识别成功或失败叠加短提示。没有独立锁舌位置反馈，隐藏锁态图标。网络图标取有线载波或无线连接状态。
-- 首页连续 60 秒空闲后进入时钟待机。触摸、人脸、手掌、ID 和 IC 继续按现有开关唤醒。管理直接进入。密码键盘只显示六位掩码，确认或离开时清空。密码开门、扫码、未接入的排班等动作提示「暂未开放」，不会模拟认证通过或开门。
+- 开机播放帆船动画。应用从进入 `UI_BOOT` 起计时，满 2.8 秒且有图像时进入预览。到 8 秒仍无图像也进入首页，保留设置入口。首页默认 RGB，继续使用工厂页保存的源和原有 DVP 缺失回退。显示和算法旋转逻辑不变。保留实时预览及跟随框，识别成功或失败叠加短提示。没有独立锁舌位置反馈，隐藏锁态图标。首页和待机页分别显示有线与无线连接状态。
+- 首页连续 60 秒空闲后进入时钟待机。触摸、人脸、手掌、ID 和 IC 继续按现有开关唤醒。晴屿首版 V2026122702 的管理入口直接进入，密码键盘只显示六位掩码。后续版本接入了[工号加密码开门](USER_DATABASE.md)和[首页管理员验证](#ky50-admin-home)。扫码和未接入的排班动作仍提示「暂未开放」。
 - [人员管理](ui_v2/people.inc) 使用真实用户资料，缺少照片时显示首字。登记、识别参数、[通行记录](ui_v2/history.c)、ETH、Wi-Fi、SIP 配置、U 盘升级和硬件自检沿用 KY50 业务。门铃的呼叫页和接通后的通话页共用一次呼叫。三列自检入口为「管理 → 系统设置 → 硬件自检」，本次配置保留 25 个按键和开门按键、门磁、消防三路实时输入。首页门铃呼叫与工厂门铃输出相互独立。
 
 ### 21.2 复现预览与交叉编译
@@ -843,7 +849,7 @@ pack_boot
 
 直接构建 Image 时沿用 SDK 的 LOCALVERSION，核对 `include/config/kernel.release` 和驱动 vermagic。必须同步 ramdisk 工作目录的 Image，否则 `pack_boot` 会把上次内核装进新 FIT。[打包器](upgrade/release.py) 在默认 V2 构建时只从 SDK 输出目录取新 BOOT，校验晴屿标识、编译出的 Image 和原九分区底包的设备树。其余资源沿用 KY50 底包。显式指定其他 `--base` 目录时从该目录取 BOOT。后续 U 盘升级也使用相同 BOOT 选择逻辑。
 
-在应用目录执行下列命令。示例版本已发布，重新发布时使用更高的版本号和空目录。
+在应用目录执行下列命令。示例版本已发布，重新发布时使用更高的版本号和空目录。新版本沿用下方的参数时，应先按[第 26.6 节](#ky50-usb-2804)设置文件创建掩码、构建音频播放器并核对固定音源。
 
 本版沿用 V2026122701 配套的 VI、音频及 P12 驱动。`make … all` 只构建应用和辅助程序。若驱动源码变更或缺少模块，在下面定义好 `flags` 后、打包前执行 `make -j6 TARGET=board "${flags[@]}" ky50-vi kernel` 和 `make -j6 -C ../ky50_audio module`。用 `strings kernel/ky50_io.ko | grep -Fx ky50_p12=input` 确认 P12 常驻输入已编入。若内核 ABI 变化，还需按 SDK 流程重建底包中的其他内核模块。
 
@@ -887,6 +893,507 @@ grep -E 'KY50 UI V|STARTUP (first_ui_ms|home_ms)|SOURCE DVP unavailable' /tmp/ky
 dmesg | grep -E 'continuing ST7102 boot animation|display handed to ky50_ui'
 ```
 
-本次从 ROOTFS 回读的版本为 `2026122702`，`/system/ky50-ui/ky50_ui` 的 SHA-256 为 `ec728f886bb110262a23eb32e988e1a9f6c7be5769066e4031b85ea4b709b598`，与第 21 节去掉调试符号的 V2 文件一致。若只有固件内文件匹配，检查是否启动了其他调试程序。若没有进程摘要，先查启动日志，确认应用是否已退出。
+核对 `/etc/ky50-version` 和两处主程序摘要。`2026122903` 见[第 31 节](#ky50-spk-flat)，`2026122902` 见[第 30 节](#ky50-spk-stress)，`2026122807` 见[第 29 节](#ky50-usb-2807)，`2026122806` 见[第 28 节](#ky50-usb-2806)。若只有固件内文件匹配，检查是否启动了其他调试程序。若没有进程摘要，先查启动日志，确认应用是否已退出。
+
+历史对照用的晴屿首版 `2026122702` 从 ROOTFS 回读的主程序 SHA-256 为 `ec728f886bb110262a23eb32e988e1a9f6c7be5769066e4031b85ea4b709b598`，与第 21 节去掉调试符号的 V2 文件一致。
 
 [启动脚本](firmware-init.sh)只保留应用启动日志的前 64 KiB。`first_ui_ms` 和 `home_ms` 记录应用提交首帧和首页时的单调时钟读数，两者相减可估算应用启动页持续时间。测量上电到首帧的时间需观察实屏并对照 U-Boot 串口日志。逐阶段的判断方法见[主记录第 36 节](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-qingyu-v2)。
+
+<a id="ky50-personnel-v5"></a>
+
+## 23. 晴屿 V2 人员资料与通行验证 · V2026122801（2026-12-28）
+
+[完整 USB 烧录包](../../../install/ky50_k13_k15_ui_v2_2026122801/ky50_k13_k15_ui_v2_2026122801_USB.zip)适用五寸 CV1842HP SPI NAND、LCD_RST 接 K13、Wi-Fi 使能接 K15、DVP 时钟交叉的板。三项生物识别开启，掌态角度调试关闭。保留原登录配置、P12 输入、对讲和独立恢复环境。安装前备份授权、配置、人员库和模板。电脑烧录会重写 SYSTEM、CFG 和 DATA。请按第 22 节的电脑烧录步骤操作，核对设备信息版本为 V2026122801。
+
+### 23.1 代码与兼容性
+
+- [人员资料和验证页面](ui_v2/people.inc)与[交互处理](people_ui.inc)负责基本资料、管理员权限、部门、有效期、公共时段组、五种方式的登记与维护、删除确认。操作和策略详见[人员数据说明](USER_DATABASE.md)。
+- V2026122801 区分开门与管理验证，V2026122802 已[合并首页验证流程](#ky50-admin-home)。[数据层](access_people_store.inc)负责卡号唯一性、时段、部门和人员数据。改名或改工号保留已有记录。回退至不支持 schema 5 的程序时，需同时恢复迁移前的数据库和模板。
+- [SDK 模板替换](../../../libpva_face/src/api/ky50TemplateStage.h)在模板库同目录暂存新库。重录成功并校验后再提交，取消和提交前失败保留原模板。单项删除的恢复与整人删除分开处理。更新 SDK 静态库后必须重新链接主程序。
+
+### 23.2 增量构建与回读
+
+在已配置的应用目录执行。先按第 22 节准备同型号基础镜像和驱动。修改模板实现后，构建并同步两处静态库，更新各自 SHA256SUMS 中的 lib/libpva.a 条目。核对摘要后强制重新链接。
+
+```bash
+cmake --build ../../../libpva_face/build/cv184x --target pva -j3
+for dir in pva ../../../libpva_face/build/cv184x-delivery; do
+    cp ../../../libpva_face/build/cv184x/libpva.a "$dir/lib/libpva.a"
+    (cd "$dir" && sha256sum lib/libpva.a)
+done
+# 核对新摘要并更新上述两份清单后继续
+(cd pva && sha256sum -c SHA256SUMS)
+unset KY50_UI_VERSION
+make -j6 TARGET=board KY50_LCD_RST_K13=1 KY50_WIFI_EN_K15=1 KY50_ENABLE_FACE=1 KY50_ENABLE_PALM=1 KY50_ENABLE_FINGERPRINT=1 KY50_SHOW_PALM_ANGLES=0 -W pva/lib/libpva.a all
+grep -Fx '#define KY50_UI_VERSION 2' build/board/ky50_features.h
+strings kernel/ky50_io.ko | grep -Fx ky50_p12=input
+```
+
+<a id="ky50-usb-2807"></a>
+
+## 29. 晴屿 V2 门铃状态文字修复（2026-12-28，V2026122807）
+
+[网络连接失败](evidence/bell-font/bell-network.png) · [等待接听](evidence/bell-font/bell-ringing.png) · [视频通话中](evidence/bell-font/call.png) 为 LVGL 主机渲染结果。
+
+V2026122806 的门铃初始页显示正常。呼叫状态改变后，[ui_call_update](ui.c) 会替换 34 像素大标题及 25 像素按钮文字。原补字工具对这两个字号只读取交接页和部分覆盖文案，漏掉了“网络连接失败”中的“网、络、失、败”等字。旧版在主机检查时报 `bell-network: missing or misaligned glyph U+7F51`。
+
+- [补字工具](tools/v2_fonts.py)从 `ui_call_update` 读取动态文案，保留原字号、字重和基线。新增状态文案后在应用目录运行 `python3 -B tools/v2_fonts.py`，同步保存 `ui_v2/extra_fonts.inc` 和 `ui_v2/extra_fonts.bin`，再按[第 28 节](#ky50-usb-2806)的参数编译，将版本改为 2026122807，恢复镜像沿用 2026122806。
+- [主机测试](ui_v2/preview.inc)逐个检查未接通时的状态、按钮和提示，另测视频、语音、静音与接通后挂断。字形检查及 100 轮触摸导航通过。初始拨号和视频通话截图与上一版逐像素一致。未改 SIP 呼叫、网络连接或自动返回逻辑。
+- [U 盘升级包](../../../install/ky50_k13_k15_ui_v2_2026122807/KY50_UPDATE.zip)及[校验值](../../../install/ky50_k13_k15_ui_v2_2026122807/KY50_UPDATE.zip.sha256)适用于同板 V2026122806。将原名文件放在 FAT32 U 盘根目录，进入「管理 → U 盘工具 → 固件升级」。仅更新 BOOT、ROOTFS 系统镜像，保留 SYSTEM、CFG、DATA。亦可使用[电脑 USB 整包](../../../install/ky50_k13_k15_ui_v2_2026122807/ky50_k13_k15_ui_v2_2026122807_USB.zip)及[校验值](../../../install/ky50_k13_k15_ui_v2_2026122807/ky50_k13_k15_ui_v2_2026122807_USB.zip.sha256)，整包会重写业务分区，请先备份。
+- 两个包的 BOOT、ROOTFS 逐字节一致。相对上一版，ROOTFS 文件变化仅限版本文件、主程序和两个随版本重建的升级程序。主程序 SHA-256 为 `9ef6271071e0e44890b174501267aa8f925e5cdced0fef52e8d06ba4a0b37f5e`。升级包验签、主机模拟 V2026122806 → V2026122807 和整包解包回读通过，尚未在实板写入或复测门铃。
+
+沿用第 22 节的 `upgrade/release.py --factory-only` 命令，将 `old` 设为 `ky50_k13_k15_ui_v2_2026122702`，新版本号为 `2026122801`。下一次发布使用新版本号和空输出目录。仍使用开发测试公钥。
+
+- ZIP 共 44,130,901 字节，SHA-256 为 `4ab6f95a62111f81bf46d9eb24fc210262f6670aed7b1b238d20aea9ce10639f`。外部摘要、ZIP 完整性和内部 17 个文件校验通过。
+- 从 ZIP 解出 CIMG、UBI 和 SquashFS 后，与 V2026122702 相比，文件变化仅为 `/etc/ky50-version` 和 `/system/ky50-ui/` 下的 `ky50_ui`、`ky50_update`、`ky50_ram_init`。两个 FIP、BOOT、其余分区镜像、分区表和烧录脚本逐字节一致。
+- 主程序 SHA-256 为 `cc1ae1ed00fbe27782df5f715f853bf13c84fd4e34e77a8ca49ac36fdc142775`，与本轮 SSH + NFS 联调结束时的板端运行文件一致。静态库 SHA-256 为 `4eeddc2f6bfbd21ce4c9b2dbb426f346cbbc3b90ceaa506c2abe69be70541d14`。
+
+### 23.3 联调记录
+
+- 主机回归覆盖数据库迁移、时间边界、跨夜、无效 RTC、卡号冲突、密码限次、管理员保护、模板暂存和中断恢复。V1、V2 均完成板端构建与主机界面测试。
+- 实板测试将 `--config-dir`、`--data-dir` 和 `--pva-config` 分别指向板端临时目录下的配置、数据和测试模板配置。验证过改名、改工号、密码开门、IC 换 ID 后旧卡失效、新卡开门、过期拒绝、管理员刷卡及密码进菜单、末项保护、最后管理员二次确认删除、无管理员直进。
+- 原密码参数下板端测试耗时约 2 秒。调整后一次实测首遍后台计算 247 ms，第二遍确认保存 5 ms，开门密码校验 244 ms，管理员密码校验 254 ms。均为应用分段耗时。现场反馈速度满足要求。
+- 最终程序接管后确认两路 GC2083、ID 和 IC 监听启动，NFS 已卸载，保留测试进程和临时库。测试期间 GC0328 返回 `0xffffffff`，尚未验证真实指纹。真人脸和掌静脉重录、实际断电恢复与本整包烧录冷启动也待验证。
+
+<a id="ky50-admin-home"></a>
+
+## 24. 首页管理员验证与一次进入权限（2026-12-28，V2026122802）
+
+- [首页交互](people_ui.inc)复用识别结果控件，显示「请验证管理员」2 秒。点击「管理」不会切换验证模式、打断当前识别或改变开门规则。新结果立即替换提示，密码入口仍走原来的工号加密码流程。
+- [验证处理](access_people.inc)对所有用户执行相同的门禁判定，保留管理员不受有效期和时段限制的规则。通过后显示各方式原有的成功提示，写通行记录，发布一次开门和播报事件。点「管理」本身不会开门或重复播报。
+- [进入判断](access.c)用单调时钟记录管理员开门成功的时间。30 秒内点「管理」时，按人员库自增记录 ID 复核管理员身份、启用状态和已登记方式。后续普通用户成功开门会清除之前的管理员进入权限。进入时消耗本次权限，回首页后须重新验证。没有管理员时仍可直接进入，人员库未就绪时拒绝进入。
+- 主机测试覆盖提示期间普通用户开门、提示隐藏后的管理员刷卡和密码开门、29,999 毫秒可用、30,000 毫秒到期、二次点击及退出重验。运行 `make people-test biometric-test fingerprint-test async-test access-test`，再用第 23 节开关构建 `TARGET=host`，运行 `./ui_preview` 并指定已创建的图片目录。
+
+### 24.1 烧录包与实板验证
+
+- [五寸 K13/K15 完整 USB 烧录包](../../../install/ky50_k13_k15_ui_v2_2026122802/ky50_k13_k15_ui_v2_2026122802_USB.zip)共 44,129,863 字节，SHA-256 为 `53c7a2714037c2693e282bc0d89d7b25eb8bc8a58d7704e09829f0011df3ab51`。按第 22 节的 `--factory-only` 流程基于 V2026122801 打包，沿用开发测试公钥。烧录前备份授权、人员及配置，整包会覆盖 SYSTEM、CFG、DATA。
+- 外部摘要、ZIP 完整性及包内 17 个文件校验通过。相对 V2026122801，ROOTFS 仅变更 `/etc/ky50-version` 和 `/system/ky50-ui/` 下的 `ky50_ui`、`ky50_update`、`ky50_ram_init`。两个 FIP、BOOT、其余分区镜像、分区表和烧录脚本均未变化。
+- 从 ZIP 回读的主程序与 SSH + NFS 联调时板端运行文件的 SHA-256 均为 `31276ac64150cd6dd83aa7a79b6b06206195d15ef920f89c8058fb9dac38cceb`。隔离库实测管理员刷卡开门、播报、30 秒内点管理进入且不重复开门、回首页重新提示，现场确认通过。临时测试人员未打包。J7 本轮未读到芯片 ID，未实测指纹。整包烧录后冷启动待验证。
+
+### 24.2 后续维护与复测
+
+| 要核对的行为 | 代码与检查方法 |
+| --- | --- |
+| 提示消失后仍可验证 | [people_ui.inc](people_ui.inc) 的 `ADMIN_PROMPT_MS` 为 2,000 毫秒，只控制提示。先点「管理」，等提示消失再刷卡，原有预览和开门流程应持续工作。 |
+| 管理员进入时限 | [access.h](access.h) 的 `ADMIN_WINDOW_MS` 为 30,000 毫秒。[access.c](access.c) 的 `remember_identity()` 在验证成功时记录身份，`access_take_admin()` 在进入时复核并清除。改动后检查 [people_test.c](tools/people_test.c) 中的时限、单次使用、取消密码输入和普通用户切换测试。 |
+| 开门与进菜单是否重复动作 | [main.c](main.c) 按 `success_sequence` 触发继电器和识别播报。单次验证后移开卡片，点「管理」前后比对日志。进入菜单不应增加 `ACCESS_RELAY` 行。日志中的 `rc=0` 表示继电器控制调用成功，实际触点动作需现场确认。 |
+| 首页触摸与权限回收 | [晴屿主机预览测试](ui_v2/preview.inc)覆盖提示、卡片、密码、超时和返回首页。后续实板复测按[第 38.1 节清单](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-admin-access)执行。 |
+
+<a id="ky50-people-layout"></a>
+
+## 25. 晴屿人员列表、资料页与文字对齐（2026-12-28）
+
+本次更新应用源码和主机预览。上一节的 V2026122802 烧录包保持原样。新版输出见[人员界面对照图](../../../install/ky50_ui_v2_people_20261228/people.png)、[离线预览](../../../install/ky50_ui_v2_people_20261228/KY50_UI_V2.html)和 [K13/K15 板端程序](../../../install/ky50_ui_v2_people_20261228/ky50_ui)。
+
+- [人员管理与批量选择](ui_v2/people.inc)共用人员行。根据 `AppUser.registered` 按人脸、掌静脉、门禁卡、密码、指纹顺序绘制，前三项和密码使用交接包图标，指纹用[补充图标](ui_v2/fingerprint.inc)。指纹对应位 2，不能直接按图标次序移位。未登记的方式不占位。长姓名与管理员标签需要更多宽度时，图标下移至工号行。模板异常和删除待重试仍显示文字。
+- 人员资料每行高 66 像素，字段、单行值和箭头按行中心定位。有效期为永久时沿用 23 像素正文，起止时间分两行显示。设置项的左右列通过[产品适配层](ui_v2/qingyu/host.inc)固定对齐，换交接包时复核第 5 号滚动容器和文字列坐标。通行记录为拒绝原因单独留出两行空间。
+- [补字工具](tools/v2_fonts.py)采用 Noto Sans SC Medium，补字与原字库的字号、行高和基线一致。19、23 像素覆盖拼音候选字及原有姓名字符集。新增文案或更改输入法字表后执行 `python3 -B tools/v2_fonts.py /path/to/NotoSansSC-Medium.otf`，同步保留 `ui_v2/extra_fonts.inc` 和 `ui_v2/extra_fonts.bin`。正常编译直接嵌入生成文件。此次字体来自 `~/cvi_alios_open/components/lvgl_9_1_0/demos/multilang/assets/fonts/`，OTF 的 SHA-256 为 `5d1cf720c0d4ba921dfbcd9513dbf408a78a4f05bbc375d9198760371e5e37ff`。Pillow 7 需要为下伸笔画留出额外空间。
+- 按第 21.2 节执行主机测试。保存截图时检查可见标签的缺字、行高和基线。[列表和资料回归](ui_v2/preview.inc)覆盖 32 种方式组合、长姓名和工号、缺失模板、管理员标记及两行有效期。预览共 98 个页面与状态，样例人员仅在主机中生成。V1、V2 主机测试及 ARM 构建通过。
+- V2 已在 K13/K15 测试板通过 SSH 和只读 NFS 联调。沿用内存中的隔离人员库和模板库，复制程序后卸载 NFS，再正常退出旧程序并热启动新版。运行文件 SHA-256 为 `c144baee98ca054ec455780e83f90241d1727ea2ff68d01be3470832bb13c012`，与交付程序一致。现场确认人员列表的门禁卡和密码图标、资料页文字对齐及滑动触摸正常。返回首页后持续出图约 22 fps。内核仍有 `WDMA buffer full` 日志，J7 未读到 GC0328 芯片 ID，未实测指纹。未改写 Flash，重启恢复板上 V2026122801。
+
+### 25.1 首页时钟显示秒
+
+晴屿 V2 [首页](../../../install/ky50_ui_v2_clock_20261228/home.png)显示 `HH:MM:SS`，未校时显示 `--:--:--`。[待机页](../../../install/ky50_ui_v2_clock_20261228/standby.png)保留 `HH:MM`。时间仍取自 `rtc_clock_display()`。[gate_set_time](ui_v2/qingyu/gate.c) 仅在产品首页按秒更新，[host.inc](ui_v2/qingyu/host.inc) 为时间预留 176 像素，保持原字号。
+
+主机测试覆盖同一分钟内秒数递增、跨年换日、离线、未校时和待机唤醒。[板端程序](../../../install/ky50_ui_v2_clock_20261228/ky50_ui)已在同一隔离环境热启动并核对运行文件摘要。现场确认首页秒数正常递增，时间、日期和网络图标显示完整、对齐正常。未更新 Flash。
+
+### 25.2 以太网和 Wi-Fi 独立显示
+
+[首页和待机页](../../../install/ky50_ui_v2_net_20261228/network.png)单网时只显示对应图标，双网时左侧为网口、右侧为 Wi-Fi，两者都断开时显示「离线」。[v2_update](ui_v2/screens.c) 分别缓存两路状态，在时钟去重之前调用 [qy_network](ui_v2/qingyu/host.inc)。有线沿用 `eth0/carrier` 物理链路判断，Wi-Fi 在关联成功并取得地址后进入 `WLAN_ONLINE`。图标不检测公网可达性。
+
+[主机预览](../../../install/ky50_ui_v2_net_20261228/KY50_UI_V2.html)覆盖四种组合、无线等待 DHCP、重连、同一秒内切换和待机唤醒。K13/K15 板通过 SSH 和只读 NFS 热启动[新版](../../../install/ky50_ui_v2_net_20261228/ky50_ui)，核对运行程序摘要，沿用原隔离库。现场确认仅有线和双网时首页显示正常，双网时两个接口均有 IPv4 地址。未拔网线，纯 Wi-Fi 和离线仅做主机验证。未更新 Flash。
+
+### 25.3 通过 Wi-Fi 申请设备授权
+
+[授权模块](device_license.c)在发起请求和请求失败时分别检查 `eth0`、`wlan0`。同一个接口必须同时有载波和非零 IPv4 地址。只有用户在未授权设备首页点击「请求设备授权」，才会启动 `device_authorize 1`。双网沿用系统路由。授权成功仍需 SDK 本机验签通过，工具退出码不能证明授权成功。[界面预览](../../../install/ky50_ui_v2_wifi_license_20261228/authorization.png)。
+
+执行 `make license-test` 检查单网、双网、无线等待地址、断网、重复申请、超时和本机复核。K13/K15 实板测试将[板端程序](../../../install/ky50_ui_v2_wifi_license_20261228/ky50_ui)所用的同一份 `device_license.o` 链入独立测试程序。在测试进程内模拟有线断开，读取真实无线链路和 IPv4，确认仅启动一次模拟申请，参数为 `1`，工具正常退出且本机校验未通过时仍判失败。没有向原厂提交授权申请。主程序热启动后 Wi-Fi 自动重连，双网均已获得地址。未改写 Flash。
+
+<a id="ky50-usb-2803"></a>
+
+### 25.4 五寸 K13/K15 完整 USB 烧录版 V2026122803
+
+[电脑 USB 烧录包](../../../install/ky50_k13_k15_ui_v2_2026122803/ky50_k13_k15_ui_v2_2026122803_USB.zip)共 44,115,321 字节，[SHA-256](../../../install/ky50_k13_k15_ui_v2_2026122803/ky50_k13_k15_ui_v2_2026122803_USB.zip.sha256) 为 `7284267a8a3e7121c1565fdab478e582902fee1d12da1d3b1ca804a5220e1836`。本版包含人员资料排版和验证方式图标、首页时分秒、有线与无线独立图标，以及通过 Wi-Fi 请求设备授权。沿用开发测试公钥。烧录前先备份本机授权、人员库、模板和配置，整包会覆盖 SYSTEM、CFG、DATA。
+
+ZIP 和包内 17 个文件均通过校验。与 V2026122802 相比，分区镜像只有 ROOTFS 变化，回读确认仅更新版本号、`ky50_ui`、`ky50_update` 和 `ky50_ram_init`。主程序 SHA-256 为 `751438fa491b56edbec16e552f0e8d6ddaeab64d6e2b801776756abc293bda05`，与 SSH + NFS 隔离库联调时的运行文件一致。Wi-Fi 授权验证范围见第 25.3 节。本轮 J7 未读到芯片 ID，未验证指纹和整包烧录后的冷启动。
+
+<a id="ky50-audio-fx"></a>
+
+## 26. K13/K15 播放参数与 SPK 音源（2026-12-28，V2026122804）
+
+V2 走「管理 → 系统设置 → 硬件自检 → SPK测试」。[开启](../../../install/ky50_ui_v2_spk_20261228/speaker.png)、[关闭](../../../install/ky50_ui_v2_spk_20261228/speaker-off.png)和[播放中](../../../install/ky50_ui_v2_spk_20261228/spk-playing.png)的主机预览对应同一个页面。开关、低频截止 100～1000 Hz、高频截止 3.0～10.0 kHz、增益 1%～400%、限峰 1%～100% 统一按 [playback.h](../ky50_audio/playback.h) 校验。默认开、580 Hz、3.9 kHz、200%、100%。关闭滤波仍保留插值、增益和限峰。档位缩放排在限峰后。
+
+[ui.c](ui.c) 在停止调整 650 ms、播放前、离页或正常退出时提交待保存参数。[settings.c](settings.c) 通过临时文件和原子重命名写入配置目录下的 `speaker`。SPK、TTS 测试、识别播报、MIC 回放经 [factory.c](factory.c) 传给同一个 [ky50_play](../ky50_audio/ky50_play.c)。原有档位和采集端 ANR 以及 SIP 对讲不变。制作固件前先执行 `make -C ../ky50_audio test build/ky50_play`，确保 [release.py](upgrade/release.py) 收入匹配的播放器。
+
+V1、V2 主机触摸测试、ARM 构建和 `make tts-test` 通过。K13/K15 实板从只读 NFS 复制[联调文件](../../../install/ky50_ui_v2_spk_20261228/SHA256SUMS)到内存后卸载，使用隔离人员库和模板库。现场多次完成 SPK 播放，反馈关滤波音质更差。4 档限峰 45% 时，数字峰值为 7372。独立进程用同一读取函数核对了配置分区的最终默认值。未烧录，未做新版冷启动和四类声音的逐项实听验收。
+
+### 26.1 TTS 清晰度对照
+
+- [播放器系数](../ky50_audio/design_clear.py)同时控制两端衰减和中频增益。用内置 `long.wav`、4 档、增益 200%、限峰 100% 比较 `--stdout --clear` 和 `--stdout --flat` 的 48 kHz 左声道。关滤波后 400 Hz 以下频带的整段均方根从 −38.2 升至 −28.2 dBFS，1.5～3.5 kHz 从 −34.4 降至 −35.8 dBFS。两次数字峰值都为 16383。未测声压或箱体响应。
+- [SDK 头文件](../../include/cvi_comm_aio.h)定义了 DnVQE 高通、EQ、压缩扩展及限幅掩码。[官方示例](../audio/cvi_sample_audio.c)默认只启用高通。[手册](../../../../Doc/AudioQualityTuningGuide_zh.pdf)第 5.8 节和第 22 页的描述与本版 Linux ABI 有差异。参考[原有独立工具](../ky50_audio/ky50_dnvqe.c)直接调用 `libcvi_ssp2.a`，本次独立测量使用 24 kHz 单声道、每块 160 点，不经过功放。
+- 只开 EQ，`bandIdx=3`、中心 3000 Hz、Q=1，分别设为 0 和 +3 dB。正弦幅度为 2048，取每档 200 ms 的后半段测 RMS。3000 Hz 增益从 −0.03 变为 +2.98 dB，100 Hz 两次均约 +4.98 dB，1000 Hz 两次均约 +3.1 dB。单段置零仍有其他频段的增益。只开限幅时，同一测试中 `postGain=0` 输出静音，改成 1 后语音恢复。以上为独立测量，主程序不加载 DnVQE。
+- 后续优先对照现有曲线与在同一 FIR 内增加局部均衡的曲线。固定语句、音量和限峰，对齐平均响度后比较。若只在大声段发糊，再单独评估动态压缩。
+
+### 26.2 官方五段均衡和动态压缩
+
+已从 SDK 的 Linux ARM32 `libcvi_ssp2.a` 接入独立峰值滤波器与压缩器。接口、采样格式、默认参数和板上自测见[播放器记录](../ky50_audio/README.md)。[高级音效设置](../../../install/ky50_ui_v2_spk_fx_20261228/speaker-fx.png)从 SPK 测试右上角进入，保留基本页滤波开关、增益和限峰。新开关初始关闭。旧配置只读入原五项，新配置在同一行追加 `fx=`，由设置文件和播放器共用一套解析与校验规则。参数通过子进程启动参数传递，保存失败时页面会提示。
+
+实板直接测试单段滤波器。中心为 3 kHz、Q 为 1.0、增益为 +3 dB 时，200 Hz 增益约 +0.012 dB，3 kHz 约 +3.000 dB。压缩器单独处理 1 kHz 正弦时，幅值为满幅 5% 的信号维持原电平，85% 的信号下降约 4.94 dB。以上均为数字测量。
+
+V1、V2 主机触摸回归和四条播放路径的参数传递测试通过。实板 [12 组数字对照](../ky50_audio/test_fx.sh)全部通过，内置 WAV 整句播放与流式分块输出摘要相同。关闭两项高级音效时与上一版的基本滤波开、关两组输出分别一致。已核对[主程序和播放器摘要](../../../install/ky50_ui_v2_spk_fx_20261228/SHA256SUMS)，V2 使用隔离库热启动，未改写固件。
+
+现场保持基本滤波开启、低频 580 Hz、高频 3900 Hz、增益 200%、限峰 100%、音量 4 档。依次播放原曲线、推荐均衡、推荐均衡加动态压缩，三次均完整输出 494400 字节。之后五次 TTS 均完成，每次 36600 帧，`first_dma_ms` 依次为 521、478、486、487、491，`gap_ms` 均为 0。该时间从请求播放起算到 DMA 开始传输，未测量喇叭实际声压或出声时刻。本轮未触发真实开门和麦克风录音。
+
+### 26.3 固定语音及均衡听感复核
+
+现场反馈短句 TTS 清楚，SPK 示例有类似底噪的听感，切换五段均衡差异不明显。通过 SSH 和只读 NFS 暂时停用隔离 UI，复用 [tts_task.cpp](tts_task.cpp) 和 [流式比对方法](tools/tts_check.cpp) 在同板合成 7 句公开提示语，逐句验证流式 PCM 与离线 WAV 数据相同，随后恢复隔离 UI。完整原句“您好，识别成功，请开门。”为 24 kHz 单声道，时长 2.575 秒。新合成的 WAV 与 [当时的 SPK 样本](../../../../TPU_SDK/tts_stage1_cv184x_20261217/measurements/board_20261217/reboot/low100/long.wav) SHA-256 均为 `9c674cdde5401457283da927195948661fb38e95b1665f03d3b9746ccf558bbb`。原音峰值为 19711，未削顶。第一处逗号的 600～712.5 ms 全为零。末尾约 80 ms 静音后还有约 17 ms 信号，去掉第二个逗号的版本末 25 ms 为零。尚未确定听感中噪声的来源。
+
+取 `ky50_play --stdout` 的 48 kHz 左声道，左右声道一致。按整句 PCM 计算 RMS 和各频段 FFT 能量变化。以下数值均为数字电平差，单位为 dB。[电脑试听页](../../../install/ky50_ui_v2_spk_fx_20261228/listen/listen.html)默认对齐整段 RMS，取消勾选可按实际数字电平对比。A、B、C 使用上一节参数，F、G 使用现场最后一轮的 8 档、关闭基本滤波、增益 84%、限峰 80%、关闭动态压缩。
+
+| 对照 | 低于 400 Hz | 800～1500 Hz | 1500～3500 Hz | 整句 |
+| --- | ---: | ---: | ---: | ---: |
+| A → B，开启推荐均衡 | −4.18 | −0.17 | +2.55 | +0.07 |
+| B → C，再开启压缩 | −0.01 | −0.18 | 0.00 | −0.10 |
+| F → G，开启推荐均衡 | −4.17 | −0.23 | +2.56 | −1.34 |
+
+复现第一段中心频率由 5500 改为 8250 Hz、增益 +1 dB、Q=3.3 的操作。基本滤波上限为 3900 Hz 时，整句电平只变了 −0.007 dB。另以 A 为基准单独将 2500 Hz、Q=1 调至 −6 dB，实测 2300～2700 Hz 降低 5.94 dB，可用试听页的 D 检查差异。实际扬声器响应、功放和机壳影响需另行实听或测量。未替换固定语音，也未改写用户选择。
+
+电脑端试听反馈 A、B、C、E 的沙沙声明显，D 几乎听不到。页面按钮 D 对应 `board-g.wav`，E 对应 `board-f.wav`。原音与五个样本在 620～740、1660～1730、2490～2540 ms 的采样值全部为零。按整句 RMS 对齐，2300～2700 Hz 能量相对原音在 A、B、C、D、E 上分别为 +4.78、+7.46、+7.55、−0.13、+6.18 dB。该频带同时含有正常语音，差值不能作为噪声或信噪比的测量结果。复现 D 时保留基本滤波 580～3900 Hz、增益 200%、限峰 100%，开启五段均衡，仅 2500 Hz 设为 −6 dB、Q=1.0，其余四段均设 0 dB，动态压缩关闭。
+
+### 26.4 原句换序及短句实板对照
+
+K13/K15 板使用现有播放器，4 档按 A、D、A、D 顺序各完整播放两次，每次写入 494400 字节。把电脑试听文件的单声道复制为左右声道后，分别与板端相同参数的 `--stdout` 数据逐组核对，SHA-256 相同。现场听不出 A 与 D 的明显差别，原句开头“您好”较清楚，后半句有沙沙声。电脑端 D 的结果尚未在实板复现。
+
+第二轮固定 D 和 4 档，测试文件从只读 NFS 复制到板端内存，校验并卸载后再播放。第一遍从原始 24 kHz 单声道 PCM 第 17100 个采样处切开，后半句先播，加 120 ms 静音后播开头，未重合成。其余两遍分别取自试听目录的 `source-3.wav` 和 `source-5.wav`。三遍播放返回值均为 0。
+
+| 样本 | 写入字节 | 输出采样绝对峰值 | 实板反馈 |
+| --- | ---: | ---: | --- |
+| 识别成功，请开门。您好（原音换序） | 517440 | 16383 | 前后都有沙沙声 |
+| 识别成功，请开门。（单独合成） | 357600 | 6864 | 有沙沙声 |
+| 请开门。（单独合成） | 184800 | 7481 | 有沙沙声 |
+
+短句低峰值时也能听到杂音。现有证据无法定位到某一个字、长句分块、数字削顶或某个硬件元件。后续宜用同一套播放参数、相近电平对比真人语音和合成音，保持喇叭和摆位一致。临时样本已清理，未改持久配置、默认均衡和固件。
+
+### 26.5 SPK 固定音源更换（2026-12-28）
+
+同板采用 D 曲线、4 档播放用户提供的 `text2audio.wav`，现场反馈没有沙沙声。处理后的数字 RMS 为 −28.18 dBFS，原 SPK 示例为 −28.14 dBFS。已将文件原样保存为 [assets/spk/long.wav](assets/spk/long.wav)，24 kHz、单声道、16 位 PCM，63780 个采样点，2.6575 秒，SHA-256 为 `5c7ab70bd466fb49ca469a82aecbefdda039d66847e8a48373c5b12a51465c62`。
+
+SPK 基本页和高级音效页共用 [factory.c](factory.c) 的 `./spk/long.wav`。保留路径和现有播放设置。识别播报、工厂 TTS 和 MIC 回放仍走各自的流式输入。[Makefile](Makefile) 在 K13 构建中安装该文件，[upgrade/release.py](upgrade/release.py) 将它列入旧镜像覆盖清单及 SquashFS 回读检查，发布时无需依赖开发机的 `install` 目录音源。
+
+主机播放器八档测试和 `make tts-test` 通过，临时 SquashFS 解包核对一致。.83 通过只读 NFS 取回音频和 [test_fx.sh](../ky50_audio/test_fx.sh)，卸载后完成 12 组数字对照，再替换内存中的音源。现场确认两个页面均播放新音频，4 档日志每次写入 510240 字节，返回 0。未重启应用，未重烧 Flash。
+
+<a id="ky50-usb-2804"></a>
+
+### 26.6 五寸 K13/K15 完整 USB 烧录版 V2026122804
+
+[电脑 USB 烧录包](../../../install/ky50_k13_k15_ui_v2_2026122804/ky50_k13_k15_ui_v2_2026122804_USB.zip)共 44,167,537 字节。[SHA-256 校验文件](../../../install/ky50_k13_k15_ui_v2_2026122804/ky50_k13_k15_ui_v2_2026122804_USB.zip.sha256)对应 `81a25b356107bcd7a5c0e9fe1ec56a7e69e0df2faeaf599de422f18d105660db`。包内含 `flash_cv184x.bat`、Windows 烧录工具、分区表和独立恢复环境。继续使用开发测试公钥。整包会重写 SYSTEM、CFG、DATA，先备份授权、人员库、模板和配置。
+
+固件默认晴屿 V2-01，指纹、人脸、掌静脉均开启，掌态角度显示和 ISP 调试关闭。LCD_RST 接 K13，WIFI_CHIP_EN 接 K15，保留 P12 常驻输入修复和 J7 时钟交叉接线。音频出厂值见[第 26 节](#ky50-audio-fx)，没有写入测试板个人调音值或隔离人员库。D 曲线仅用于试听。
+
+**构建要点。** 在 `ky50_ui` 目录用 Bash 执行。发布时以 `umask 022` 解包和重建 ROOTFS，防止沿用开发机的 `0002` 给系统文件增加组写权限。以下为本包复现参数。再次发布请递增版本号并使用新目录，已有包保留供回退和比较。
+
+```bash
+set -e
+umask 022
+flags=(KY50_UI_VERSION=2 KY50_LCD_RST_K13=1 KY50_WIFI_EN_K15=1 KY50_P12_INPUT=1
+       KY50_ENABLE_FACE=1 KY50_ENABLE_PALM=1 KY50_ENABLE_FINGERPRINT=1
+       KY50_SHOW_PALM_ANGLES=0 KY50_ISP_TUNING=0)
+make -j6 TARGET=board "${flags[@]}" all
+make -C ../ky50_audio build/ky50_play test WAV="$PWD/assets/spk/long.wav"
+make tts-test license-test
+old=ky50_k13_k15_ui_v2_2026122803
+version=2026122804
+out=../../../install/ky50_k13_k15_ui_v2_$version
+python3 -B upgrade/release.py --factory-only \
+  --root-hash ../../../../.ky50-signing/ky50-k13-k15-root.crypt \
+  --key ../../../../.ky50-signing/ky50-k13-k15-dev.pem \
+  --recovery "../../../install/$old/$old/recovery.spinand" \
+  --version "$version" --output "$out"
+(cd "$out" && sha256sum -c *.sha256 && unzip -tq *_USB.zip)
+```
+
+**成品回读。** 校验 ZIP 与内部清单的 17 个文件、CIMG 校验值、分区起始地址和容量。两个 FIP、BOOT、RECOVERY、UPSTATE、SYSTEM、CFG、DATA、分区表及烧录脚本与 V2026122803 一致。ROOTFS 镜像的原始数据占 37,879,808 字节，分区容量为 73,400,320 字节。从 ZIP 还原 UBI、SquashFS 后核对文件及权限。只有 `/etc/ky50-version` 和应用目录下的 `ky50_ui`、`ky50_update`、`ky50_ram_init`、`spk/ky50_play`、`spk/long.wav` 内容更新，权限保持一致。
+
+| /system/ky50-ui 下的文件 | 回读 SHA-256，与 .83 调试版相同 |
+| --- | --- |
+| `ky50_ui` | `21e33741af1eb283335388c3a2bb6348a2cf071be3f8de37ef8692215065e5e4` |
+| `spk/ky50_play` | `372837a9fb6f0de5d6748b36696376e1676810e36fe8b69e0cd760258e56354e` |
+| `spk/long.wav` | `5c7ab70bd466fb49ca469a82aecbefdda039d66847e8a48373c5b12a51465c62` |
+
+主机回归通过八档播放、流式和整句输出一致性、TTS、识别播报与授权测试。实板已验证新音源、两个播放入口和 12 组数字音效对照。整包尚待冷启动实测。烧录后按[第 22.3 节](#ky50-qingyu-check)核对程序，再执行以下只读命令并对照上表。
+
+```sh
+for dir in /system/ky50-ui /tmp/ky50-ui; do
+    sha256sum "$dir/spk/ky50_play" "$dir/spk/long.wav"
+done
+grep -E 'FACTORY_SPK|PLAY bytes=' /tmp/ky50-ui-boot.log | tail -12
+```
+
+实屏验收清单见[整机指南第 39 节](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-spk-2804)。
+
+<a id="ky50-dnvqe"></a>
+
+### 26.7 DnVQE 全链路与 SPK 选曲（2026-12-28，SSH + NFS）
+
+[播放设置](../../../install/ky50_ui_v2_dnvqe_20261228/speaker.png)在「管理 → 系统设置 → 硬件自检 → SPK测试」。点击音量档位下方的「音频」打开[选曲页](../../../install/ky50_ui_v2_dnvqe_20261228/speaker-tracks.png)，选择后回到播放设置，点「播放」才出声。高级音效页也使用当前选曲。选曲在本次进程内保留，应用重启默认使用原有 `text2audio.wav`。音量与选曲仅供 SPK 试听，不替换动态合成内容。
+
+- [资源](assets/spk/tracks.def)来自 `SDK/install/ky50_ui_v2_spk_fx_20261228/wav.zip`，SHA-256 为 `1815382c03bc30a250c2c67598a6d9ff3bdd3112df5b5c794d138ad20aed4881`。[导入工具](tools/spk_wavs.py)将 13 个中文、5 个英文单声道 WAV 从 11025 Hz 重采样到 24000 Hz，保留编号和前导零。文件名按 `ch/060.wav` → `spk/ch_060.wav` 映射。设备只访问内置清单。常规安装与 [release.py](upgrade/release.py) 同步包含这些文件。
+- [播放器](../ky50_audio/README.md)接入完整 DnVQE，运行日志可查 `DnVQE mask=0x0f`。开关保存在 `speaker` 末尾的 `dnvqe=0/1`，首次和旧配置默认开启，保留原参数。高级页「加强压缩」与原版「动态压缩」共用一个设置。SPK、TTS、识别播报、MIC 回放共用音效。SIP 双向通话和录音 ANR 未改。
+- [联调文件及校验值](../../../install/ky50_ui_v2_dnvqe_20261228/SHA256SUMS)适用于 K13/K15、三项生物识别开启。V1、V2 主机触摸回归、播放器 `make test`、主程序 `make tts-test` 通过。板上先核对 V2026122804 和音频驱动 2.1，再将文件复制到内存，卸载 NFS，热启动 V2。用户库和三类模板路径只在临时目录。未写系统镜像。
+- 板端 [test_dnvqe.sh](../ky50_audio/test_dnvqe.sh) 全部 27 组和 [test_fx.sh](../ky50_audio/test_fx.sh) 原有 12 组通过。检查了 19 个音源的处理前后差异、有效帧数、非静音峰值和整段与流式 PCM 的 SHA-256 一致性。数字对照不代表所有音源均已实听。
+- .83 实屏选曲、开关对照和高级页播放正常，24 次 SPK 播放全部完成，均为 `gap_ms=0`。首次 TTS 合成耗时 9.36 秒，超过驱动等首包的 8 秒，后三次热合成播放正常。已将 [播放器](../ky50_audio/ky50_play.c) 打开设备、启动 DMA 的时机移到首块 PCM 就绪后，只替换板端内存播放器，未重启应用。
+- 修正后用 2 档、DnVQE 开启，故意延迟 10 秒再向流式接口送入 CH 060。实际首写 10,100 ms，DMA 首帧 10,392 ms，86,400 帧全部输出。手动复测 TTS 的首段 PCM 用时 243.4 ms，首写 343 ms，DMA 首帧 553 ms，输出 33,000 帧，DnVQE 处理 104 块。两次均无补静音，现场确认 TTS 完整连贯。慢输入测试覆盖首包超时，尚未重启设备复测真实冷加载耗时。
+
+<a id="ky50-usb-2805"></a>
+
+### 26.8 五寸 K13/K15 完整 USB 烧录版 V2026122805
+
+[历史 USB 包](../../../install/ky50_k13_k15_ui_v2_2026122805/ky50_k13_k15_ui_v2_2026122805_USB.zip)共 44,926,652 字节，[SHA-256](../../../install/ky50_k13_k15_ui_v2_2026122805/ky50_k13_k15_ui_v2_2026122805_USB.zip.sha256) 为 `1795f9c3af58b7f2f45f1571ea9cd45811a341131e91c56bf925cac13947f80f`。解包回读确认主程序和播放器与第 26.7 节的联调清单一致，包含 19 个 WAV 和 DnVQE。此时 `ky50_ao.ko` 仍为 2.1，首字保护随 [V2026122806](#ky50-usb-2806) 发布。
+
+<a id="ky50-light"></a>
+
+## 27. 显示与补光、ID 刷卡唤醒（2026-12-28，SSH + NFS）
+
+晴屿 V2 入口为「管理 → 系统设置 → 显示与补光」。[主机预览](evidence/display-light/light.png) · [关闭自动补光](evidence/display-light/light-off.png) · [亮度预览](evidence/display-light/light-lcd.png) · [计时编辑](evidence/display-light/light-time.png)。V1 保留原有待机行为。
+
+| 设置 | 出厂值 | 行为 |
+|---|---|---|
+| 界面返回 | 永不 | 永不或 1～3600 秒。按管理页最后一次触摸计时。 |
+| 屏幕保护 | 60 秒 | 永不或 1～3600 秒。到时从首页进入时钟页。 |
+| 睡眠时间 | 10 分钟 | 永不或 1～120 分钟。与屏保共用起点，两项开启时须晚于屏保。屏保选永不时可直接关背光。 |
+| 屏幕亮度 | 150 | 1～255，滑动或用加减微调。取消或超时退出编辑恢复已保存的值。 |
+| 自动补光 | 开 | 只控制白光。关闭后停用下面两项，保留其数值。 |
+| 补光亮度 | 6 | 1～10，白光占空比每档增加 10 个百分点。 |
+| 灵敏度 | 115 | 1～255，数值越大，在较亮环境也更容易触发。 |
+
+### 27.1 计时与白光
+
+- [V2 编辑页](ui_v2/light.c)复用晴屿七行布局。设置在[配置模块](display_light.c)中校验并用临时文件、同步和重命名保存。默认路径为 `/mnt/cfg/ky50-ui/display-light`。第一项 `v1` 为文件格式，后七项按上表顺序排列，时间 0 表示永不。配置缺失或格式损坏时使用默认值，损坏时打印错误。
+- [界面计时](ui.c)使用单调时钟。人员登记、硬件自检等管理页面超时走正常退出路径，取消未完成的采集、测试和编辑，回首页即注销管理权限。正在升级或提交写入时暂缓返回。首页密码、扫码、对讲不使用管理页计时。
+- 首页触摸、检测到人脸或手掌、读到 ID 或 IC 均刷新计时。屏保和关背光保留采集、识别与已经开启的 RTSP，唤醒时恢复已保存的亮度，首次触摸不触发首页按钮。三个算法宏全部关闭时仍只允许触摸唤醒。ISP 调试模式沿用常亮策略。
+- [采集线程](camera_port.c)通过 RGB pipe 1 的 `CVI_ISP_QueryExposureInfo` 取得 `fLightValue`，采样间隔至少 200 ms。[主循环](main.c)只传递亮度值和检测事件。LV 为相机相对亮度，不能作为照度计读数。触发阈值为 `4.00 + (灵敏度 - 115) × 0.05`。配置页打印 `LIGHT rgb_lv100` 和滤波值，数字除以 100 后为 LV。可临时设置 `KY50_LIGHT_TRACE=1` 观察其他页面的读数。
+- 首页、待机唤醒和生物登记在环境暗且检测到人脸或手掌时点亮白光，最后一次检测后保持 3 秒。对讲拨号、振铃及通话时仅判断暗度，挂断即退出对讲策略。用滤波、迟滞和开灯初期的增亮估计避免灯光自身反复触发，超过 1.2 秒无有效采样时关闭自动白光。硬件自检及相机预览保留手动灯控。红外仍由原来的 GPIOA8 控制，默认开启。
+
+<a id="ky50-pwm-reopen"></a>
+
+### 27.2 配套驱动和回归
+
+[灯控驱动](kernel/ky50_lights.c) 2.1 保留 `w0/w1`、`i0/i1`，新增两个字节的命令，首字节为 `W` 或 `L`，第二字节为二进制档位。白光 GPIOA19 用 PWM7，5 kHz。背光 GPIOA7 用 PWM15，1 kHz，1 档约 10%，0 仅供睡眠使用。全亮、全灭切回 GPIO。查看实际输出时要同时检查引脚复用，切回 GPIO 后调试目录仍可显示上一次的 PWM 占空比。
+
+本轮 ID 卡现场故障可在原读卡驱动重复打开时复现。CV184X 的 `pwm_cv_disable()` 会把硬件周期写成 1，Linux 核心仍缓存原周期与占空比，重新申请同一波形会跳过配置。此时 `/sys/kernel/debug/pwm` 仍显示 8000 ns，但 `devmem 0x03061004 32` 读到 1，无法产生正常载波。[读卡驱动](kernel/ky50_cards.c) 2.0 和灯控驱动共用 [ky50_pwm.h](kernel/ky50_pwm.h)，仅在输出未启用且配置与缓存相同时先提交一次不同的占空比，再恢复目标值并启用。无须改动通用内核。旧驱动连续两次打开均读到周期 1，新驱动连续五次均为 2000，边沿为 1000。250 MHz 时钟下即 125 kHz、50% 占空比。
+
+以下命令在本目录执行。应用、两个模块和[启动脚本](run.sh)需要配套部署。[打包脚本](upgrade/release.py)检查模块版本，整包构建见[第 28 节](#ky50-usb-2806)。
+
+```bash
+flags=(KY50_UI_VERSION=2 KY50_LCD_RST_K13=1 KY50_WIFI_EN_K15=1 KY50_P12_INPUT=1
+       KY50_ENABLE_FACE=1 KY50_ENABLE_PALM=1 KY50_ENABLE_FINGERPRINT=1)
+make -j4 "${flags[@]}" all kernel
+make -j3 "${flags[@]}" test
+```
+
+- 主机通过配置损坏回退、时间先后、关闭定时、滑动与取消、管理页自动返回、关背光后各唤醒事件、暗处对讲和自动白光边界测试。V1、V2 均已交叉编译。
+- .83 使用隔离人员与模板库。现场确认屏幕亮度调节、取消与保存、补光开关、灵敏度 255 时白光 2 档和 9 档及离开约 3 秒熄灭。临时设置为界面返回 10 秒、屏保 5 秒、睡眠 1 分钟，实屏时序和触摸唤醒通过。驱动修复后现场确认硬件自检读卡和 ID 唤醒，应用记录三次 ID 唤醒，其中一次在 `LIGHT sleeping idle_ms=60002` 之后。
+- 恢复计时值后热启，读回 `v1 0 60 10 209 1 6 115`。屏保记录 `UI standby idle_ms=60003`，采集约 23 fps，PWM6 周期 2000，PWM15 周期 250000。运行文件与[联调目录](../../../install/ky50_ui_v2_light_20261228/README.md)的 SHA-256 一致。
+- 本轮未实刷 IC 卡，未通过真实通话或人员登记验证暗处灯光，未烧录整包或断电冷启动。上述调试版只在内存运行，设置单独保存在 CFG。
+
+<a id="ky50-brightness-tests"></a>
+
+### 27.3 硬件自检增加两项亮度测试（2026-12-28）
+
+[自检页](evidence/display-light/self-test.png)最后一行中间和右侧新增[屏幕背光亮度测试](evidence/display-light/backlight-test.png)和[补光灯亮度测试](evidence/display-light/white-test.png)。原 25 个入口、底部三项输入、屏幕纯色测试和白光、红外开关不变。V1 保留原工厂页。
+
+- [ui.c](ui.c) 的 `factory_page()` 使用第 25、26 号槽位，页面枚举追加在原有编号之后。`ui_show()` 离开测试页时先恢复输出，再清理控件。通过标题栏返回、自检超时和直接回首页共用这条路径。
+- [ui_v2/light.c](ui_v2/light.c) 的 `light_test_open()` 复用设置页的滑块样式，独立保存测试前状态。背光可调 1～255，提供五个快捷值和八级灰阶条。白光 1～10 档，0 表示关闭。进入页面不强制开灯，返回硬件自检时恢复原来的手动开关，回首页后恢复自动策略。测试不调用 `light_save()`。
+- [main.c](main.c) 将两个页面列为手动灯控场景。背光走原有 `media_backlight()`，白光通过 `factory_light_pwm(0, level)` 输出并刷新原开关显示。只复用已部署的灯控 2.1 和读卡 2.0，不涉及 GPIOA8 红外输出。
+- [主机用例](ui_v2/preview.inc)覆盖两项入口、滑块、加减键、全部白光档位、恢复按钮、超时、回首页、白光原先开启和关闭、模拟驱动失败及持久化配置不变。灯具实际亮度由现场观察，界面数值表示控制档位。
+- .83 实屏确认两项调节、退出恢复及红外状态均正常。板端记录 `LIGHT test=backlight last=209 restore=209 rc=0` 和 `LIGHT test=white last=6 restore=0 rc=0`。退出后 GPIOA19 已切回 GPIO 低电平，GPIOA8 仍为高，配置仍为 `v1 0 60 10 209 1 6 115`。本轮应用 SHA-256 为 `bff655b56e6bf453971089a01aaca2b5efbed78c747906654481aec76a39efa3`，经 NFS 复制到内存运行，未重新烧录。
+
+<a id="ky50-usb-2806"></a>
+
+## 28. 五寸 K13/K15 完整 USB 烧录版 V2026122806（2026-12-28）
+
+[电脑 USB 烧录包](../../../install/ky50_k13_k15_ui_v2_2026122806/ky50_k13_k15_ui_v2_2026122806_USB.zip) · [SHA-256 文件](../../../install/ky50_k13_k15_ui_v2_2026122806/ky50_k13_k15_ui_v2_2026122806_USB.zip.sha256) · [实屏验收清单](../../../../Doc/KY50_触控UI与RGB预览开发记录及扩展指南.md#ky50-2806-check)
+
+**发布范围。** 晴屿 V2-01，LCD_RST 接 K13，WIFI_CHIP_EN 接 K15，P12 常驻输入。人脸、掌静脉 R7 和指纹均开启，关闭掌态角度显示及 ISP 调试。沿用 V2026122805 的独立恢复环境和开发测试公钥。首次整包烧录会重写 SYSTEM、CFG、DATA，须先备份授权、配置、人员库和模板。本次只生成电脑烧录包。
+
+### 28.1 相对 V2026122805 的变化
+
+- 集成[显示与补光](#ky50-light)、[两项临时亮度测试](#ky50-brightness-tests)和 [PWM 重新使能修复](#ky50-pwm-reopen)。旧版灯控与读卡模块不能单独沿用。第 27.2 节联调目录是增加两项自检前的程序，最终主程序以本节摘要为准。
+- [输出驱动](../ky50_audio/ky50_ao.c)从 2.1 更新至 2.2。[ao_start.h](../ky50_audio/ao_start.h) 中 `AO_AMP_SETTLE_MS` 为 240。解除功放关断后按 DMA ACK 对齐到下个周期，再等 12 个完整的 20 ms 周期。固定 WAV 和流式 PCM 共用首字保护，SIP 维持低延时。播放器、语音模型及 19 个音源均与上一版一致。
+- [run.sh](run.sh) 核对灯控 2.1、读卡 2.0、音频输出 2.2，遇到旧版时尝试卸载并加载随包模块。仅替换应用无法获得首字保护和 ID 载波修复。
+
+### 28.2 构建与校验
+
+在 `SDK/cvi_mpi/sample_app/ky50_ui` 中用 Bash 执行。需要已有 K13/K15、P12 修复及晴屿引导图的 FIP 和 BOOT、UART/USB 基础镜像、配套 VI 模块及本机签名配置。以下使用独立复现目录，保护已发布文件。正式发布下一版时递增版本号并使用新目录。
+
+```bash
+set -e
+umask 022
+flags=(KY50_UI_VERSION=2 KY50_LCD_RST_K13=1 KY50_WIFI_EN_K15=1 KY50_P12_INPUT=1
+       KY50_ENABLE_FACE=1 KY50_ENABLE_PALM=1 KY50_ENABLE_FINGERPRINT=1
+       KY50_SHOW_PALM_ANGLES=0 KY50_ISP_TUNING=0)
+make -j6 TARGET=board "${flags[@]}" all kernel
+make -C ../ky50_audio all test WAV="$PWD/assets/spk/long.wav"
+make tts-test license-test
+old=ky50_k13_k15_ui_v2_2026122805
+version=2026122806
+out=$(mktemp -d "../../../install/ky50_rebuild_${version}_XXXXXX")
+python3 -B upgrade/release.py --factory-only \
+  --root-hash ../../../../.ky50-signing/ky50-k13-k15-root.crypt \
+  --key ../../../../.ky50-signing/ky50-k13-k15-dev.pem \
+  --recovery "../../../install/$old/$old/recovery.spinand" \
+  --version "$version" --output "$out"
+(cd "$out" && sha256sum -c *.zip.sha256 && unzip -tq *_USB.zip)
+(cd "$out/ky50_k13_k15_ui_v2_$version" && sha256sum -c SHA256SUMS)
+```
+
+**成品回读。** 本次发布的 ZIP 共 44,938,421 字节，SHA-256 为 `5941876d6969921ca559cc7b36ac550939aa87753d27979f62b453b521dbfecd`。校验文件随发布包保存。重新生成时镜像和 ZIP 的时间等信息可能变化，核对原版请使用原发布包。
+
+- ZIP、内部清单 17 个文件、7 个 CIMG 镜像的分块 CRC、偏移和分区容量检查通过。ROOTFS 原始数据占 38,666,240 字节，分区容量为 73,400,320 字节。除清单外，包内仅 `README.txt`、`rootfs.spinand` 与 V2026122805 不同。
+- 从成品还原 UBI、SquashFS 后，27 个配套文件均与打包输入一致。相对上一版无增删文件，差异仅有 `/etc/ky50-version` 及 `/system/ky50-ui/` 下的 `ky50_ui`、`ky50_update`、`ky50_ram_init`、`run.sh`、`ky50_lights.ko`、`ky50_cards.ko`、`spk/ky50_ao.ko`。
+
+| 成品中相对 `/system/ky50-ui/` 的路径 | SHA-256 |
+| --- | --- |
+| `ky50_ui` | `bff655b56e6bf453971089a01aaca2b5efbed78c747906654481aec76a39efa3` |
+| `ky50_lights.ko` | `8c50e36c9e359a74fd906f9831fe3229a02bca5bc4cd9ca1ed0e17099c6388d1` |
+| `ky50_cards.ko` | `4fad9ffe85b0b4127a84ceee0a6112ead791b2eda41f52481ec1a6b2f6cd1d26` |
+| `spk/ky50_ao.ko` | `ce1faec479fb0ecf9b67dc8e2da6fcdc46dfe59cf0b429f1a638df4e58156e2d` |
+| `spk/ky50_play` | `2fd4b26e7dfcdf1f8c72c4f0610cab85ed48bd3f20d27e6ad886273ff9cc6ec3` |
+| `run.sh` | `e8860f1000252e4577b8201de3962736a046522f5446e3999b4d0cd92cb5f3b7` |
+
+### 28.3 验证边界与板端复核
+
+主机 V2 回归日志共 60 条 PASS，含 100 轮触摸导航。音频启动时序、WAV、TTS 及联网授权模拟测试通过。上表前三项与 .83 最后一次 SSH + NFS 亮度自检版本一致。此次没有重刷板子，尚待断电冷启动验证。
+
+烧录后按[第 22.3 节](#ky50-qingyu-check)核对版本与运行进程，再在板端检查实际加载的模块。下列命令只读，预期按顺序为 2.1、2.0、2.2。若不符，先查启动日志中的模块加载错误。
+
+```sh
+for name in ky50_lights ky50_cards ky50_ao; do
+    printf '%s ' "$name"
+    cat "/sys/module/$name/version"
+done
+(cd /system/ky50-ui && sha256sum ky50_lights.ko ky50_cards.ko spk/ky50_ao.ko spk/ky50_play run.sh)
+```
+
+<a id="ky50-spk-stress"></a>
+
+## 30. SPK 压力测试（2026-12-29，V2026122902）
+
+[播放设置](evidence/spk-stress/speaker.png) · [播放中](evidence/spk-stress/speaker-stress.png) · [第二轮](evidence/spk-stress/speaker-stress-round.png) · [播放失败](evidence/spk-stress/speaker-stress-failed.png)
+
+在「管理 → 系统设置 → 硬件自检 → SPK测试」选定音量和音效，点击「压力测试」。每轮先播默认音频，再按 [tracks.def](assets/spk/tracks.def) 的顺序播 13 段中文和 5 段英文。最后一段 EN 146 完成后自动播放下一轮默认音频。屏幕显示当前音频、轮次和序号。手选曲目和播放参数保持不变。压力测试状态仅在本页有效，重新进入需手动开始。
+
+- [ui.c](ui.c) 的 `speaker_action` 和 `ui_speaker_state` 复用单曲播放。只有 [factory.c](factory.c) 的 `speaker_reap` 回收成功并回报 `SPK_DONE`，才向下一次主循环提交一次播放。点「停止测试」、返回、回首页或管理超时会撤销待播请求，有活动播放器时走原有取消逻辑。播放出错时显示失败音频名并结束测试。
+- [主机触摸测试](preview.c)覆盖两次完整循环、参数互锁、中途停止、曲间取消、失败停止和返回后恢复选曲。[V2 超时用例](ui_v2/preview.inc)检查晚到的播放完成事件不会在首页续播。主机另用临时程序连接实际 LVGL 按键和 `factory_poll`，关闭 DnVQE，将主机播放器 PCM 输出到空设备，100 轮共 1,900 次正常退出，无重叠和未回收子进程。该测试未使用板端功放。
+- 构建沿用[第 28 节](#ky50-usb-2806)的 K13/K15 参数，版本为 `2026122902`，恢复镜像沿用 V2026122807。两包的 BOOT、ROOTFS 数据一致，应用与 19 个 WAV 回读一致。V2026122806、V2026122807 和候选版 V2026122901 均通过主机验签及内存暂存检查。跨日期测试仅在临时副本中将 `online_test.c` 的预期目标版本从 `current+1` 指定为 `2026122902`。主程序 SHA-256 为 `28c706d1ed7c05d06d64094efe152b2f66c67e85af6295d21c2679f0469370c5`。
+- [U 盘升级包](../../../install/ky50_k13_k15_ui_v2_2026122902/KY50_UPDATE.zip)保留业务分区。[电脑 USB 整包](../../../install/ky50_k13_k15_ui_v2_2026122902/ky50_k13_k15_ui_v2_2026122902_USB.zip)重写 SYSTEM、CFG、DATA，使用前先备份。
+
+### 30.1 SSH + NFS 实板验收与发包顺序
+
+1. 2026-12-29 在 192.168.31.83 的 K13/K15 上从 V2026122807 正常退出应用。使用只读 NFS 复制并校验主程序，核对板端播放器和 19 个音源，卸载后从内存启动。配置、人员库和三种算法的模板均使用临时目录。未改板端 Flash 固件。
+2. 现场使用 2 档、DnVQE 开启，播放滤波开启，软件增益 200%，限峰 100%。第一轮 19 段共输出 1,070,086 帧，每段均与 24 kHz 输入转换后的 48 kHz 预期一致。第二轮完成前 4 段，播放 CH 104 时按「停止测试」。[第一次测试逐段记录](evidence/spk-stress/board-cycle.csv)中 23 段正常结束，补静音均为 0 ms，最后一段为主动取消。现场确认中英文声音完整、自动循环和停止正常。
+3. 选择 EN 101 后重新启动压力测试，从默认音频开始，播放 CH 060 时按左上角返回。实屏确认立即停声，再次进入未续播，选曲仍是 EN 101。两次停止均确认没有残留播放器进程，`ky50_ao` 引用计数为 0，GPIOA15 回到高电平关断功放。
+4. 实板验收完成后再用同一份程序生成 V2026122902，替代测试前生成的候选版 V2026122901。成品回读比对了主程序、播放器和 19 个 WAV。实测范围为临时应用热启动与喇叭播放，未执行整包烧录或实板升级。后续同类任务按 SSH + NFS 联调、实屏试听确认、打包及回读的顺序交付。
+
+<a id="ky50-spk-flat"></a>
+
+## 31. 自定义播放滤波器默认关闭（2026-12-29，V2026122903）
+
+「管理 → 系统设置 → 硬件自检 → SPK测试」首次启动和「恢复默认」均使用 [PLAYBACK_DEFAULTS](../ky50_audio/playback.h)。[播放滤波器关闭时](evidence/spk-filter/default.png)两个截止项变灰，重新开启后可调。DnVQE 仍默认开启，增益 200%，限峰 100%，截止频率预设为 580 Hz 和 3900 Hz。SPK、TTS、识别播报和 MIC 回放共用设置。U 盘升级保留有效的 `speaker` 配置，若要保留其他参数，只关「播放滤波器」即可。
+
+- 主机 V2 回归通过，覆盖空配置、保存后重载、无效配置、滤波器开关和恢复默认。音频和 TTS 参数测试通过。
+- .83 以 V2026122902 为底版，通过 SSH + NFS 热启隔离版。首次读取 `filter=0 dnvqe=1`，2 档默认语音完成 127560 帧，`gap_ms=0`。手动开启后读到 `filter=1`，恢复默认后读到 `filter=0`。现场确认两次试听正常，日志留有一次完整播放统计。
+- 沿用[第 28 节](#ky50-usb-2806)的 K13/K15 参数和 V2026122902 的恢复镜像。镜像回读的主程序、播放器和 19 个 WAV 与上板测试文件一致。主程序 SHA-256 为 `02bb7d2caaccc7548566f2ca3cc5516e278e916a0951c3d8dede87113da8315d`。V2026122807 和 V2026122902 到新版的主机验签与内存暂存测试通过。未在板上写入 Flash。
+- [电脑 USB 整包](../../../install/ky50_k13_k15_ui_v2_2026122903/ky50_k13_k15_ui_v2_2026122903_USB.zip)会重写 SYSTEM、CFG、DATA，先备份授权、配置和业务数据。已有兼容版本也可使用 [U 盘升级包](../../../install/ky50_k13_k15_ui_v2_2026122903/KY50_UPDATE.zip)。
+
+<a id="ky50-dvp-start"></a>
+
+## 32. J7 GC0328 三路采集与首次预览（2026-12-31）
+
+测试板为 K13/K15，运行 V2026122902 的内核及 VI 驱动。J7 已确认 MCLK/PCLK 交叉接线，配置为 `swapped`。IR、RGB 和 DVP 分别对应 pipe 0、1、2。原版能读到 GC0328 的 `0x9d`，但 UI 起来约 15 秒仍未发布预览，首页最初为 `camera=0`。需把等待模型、传感器探测、VI 首帧和预览处理分别计时。
+
+### 修改和对照
+
+1. [main.c](main.c) 的 `load_with_preview` 在普通启动时并行加载模型和采集图像。采集线程独占 VI 和 VPSS。加载期间只发布预览，待模型线程结束再初始化人员库和识别。ISP 调试和启动即开启 RTSP 的路径保留原顺序。启动探测失败后，手动选择 DVP 可单独重试 J7，接线不匹配或 RTSP 工作时不做在线重探。缺少 J7 仍保留双摄和已保存的画面源。
+2. [camera_port.c](camera_port.c) 和 [gc0328.c](gc0328.c) 将 10 块 1080p 公共缓冲改为双摄共用 8 块，每块 3,110,400 字节。另给 DVP 4 块 614,400 字节的 YUYV 缓冲。每路预留 2 块 DMA、1 块队列和 1 块应用在用帧。先设通道属性，再绑定私有池，最后启用通道。停流时保留末帧所需时钟，解绑后销毁池。
+3. 模拟处理负载时，原配置收到 IR/RGB/DVP 各 114/114/75 帧，`VbFail` 分别为 107/107/71。先保持深度 2，仅给 DVP 独立池，连续两轮三路均为 0。三次 `LostFrame` 全为 0。[驱动](../../../osdrv/interdrv/vi/driver/vi_sdk_layer.c)在取不到 VB 块时累计 `VbFail`，它不能当作丢帧数。仅分池时应用预览仍约 12～13 fps。
+4. [scale.c](scale.c) 将 DVP 预览改用 GDC 逆时针 90° 旋转和 VPSS RGB888 转换，保留软件回退。指纹算法继续使用独立的完整 480×640 灰度图，双摄保持顺时针 90°。预览稳定后约 20 fps。
+
+### 测试与边界
+
+- [独立启停计数](evidence/dvp/20261231/restart.csv)来自 [camera_restart_check](tools/camera_restart_check.c)。正常退出应用并独占传感器后，依次使用 `--dvp-late`、`--dvp-paced`、`--dvp`、`--dvp`，共 4 组。第一项刻意等双摄启动 400 ms 再探测 J7，第二项持有 DVP 帧 32 ms 并在放帧后等 40 ms。每轮取得 50 对双摄帧，检查 DVP 格式、尺寸、读取间隔及退出状态。16 轮三路 `VbFail` 全为 0，退出后 ION 均回到 8,343,552 字节。常规启动至验证 DVP 首帧为 424～425 ms。
+- [首次开相机记录](evidence/dvp/20261231/first-open.txt)来自一次断电重启。一次性脚本已自删，主程序经只读 NFS 校验并复制到内存后卸载，使用隔离人员库，以 `--source DVP` 启动。启动前 VI 中断计数为 0。GC0328 探测、写表和配置 VI 分别为 31、39、1 ms。开始并行加载后 526 ms 发布 DVP 预览，12,181 ms 模型加载完成，三项算法均启用。首张 UI 到首页为 2,825 ms，进入时已有画面。系统等待人工连接和传输的时间不计入这两个相对时长。
+- 实屏确认启动、RGB/IR/DVP 切换和指纹头画面响应正常。[运行采样](evidence/dvp/20261231/steady.csv)截至应用运行约 220 秒，DVP 已收到 4,430 帧，三路 `VbFail`、`LostFrame` 和 `VICsiOverFlowCnt` 均为 0。末段按 VI 中断计数差计算约 372 次/秒。主机 `make -j5 KY50_UI_VERSION=2 test` 通过。
+- 仍能观察到 `WDMA buffer full` 和 WDMA3 `slot_full`。这与[双摄热启动故障](#ky50-hot-restart)有相同的状态位。本次三路持续出帧，未复现当时约 5.9 万次/秒的中断风暴和后端停帧。保留驱动告警，后续若有长时间卡死应同时采样 `/proc/interrupts`、`/proc/soph/vi` 和 `/proc/soph/vi_dbg`。本轮没有更换驱动、重刷系统或保存指纹图像，未做拔掉 J7 的冷启动、指纹注册比对及长时间老化。
+
+<a id="ky50-dvp-release"></a>
+
+### V2026123101 烧录与升级
+
+[电脑 USB 整包](../../../install/ky50_k13_k15_ui_v2_2026123101/ky50_k13_k15_ui_v2_2026123101_USB.zip) · [整包 SHA-256](../../../install/ky50_k13_k15_ui_v2_2026123101/ky50_k13_k15_ui_v2_2026123101_USB.zip.sha256) · [U 盘升级包](../../../install/ky50_k13_k15_ui_v2_2026123101/KY50_UPDATE.zip)
+
+沿用第 28 节的 K13/K15、P12 和三项生物识别开关，使用 V2026122903 的恢复镜像和原开发测试公钥。整包 CFG 预设 `swapped`，接 J7 前需确认 MCLK/PCLK 已交叉。整包覆盖 SYSTEM、CFG、DATA，先备份授权、人员库、模板和配置。
+
+从成品 ZIP 回读 ROOTFS，主程序和 VI 驱动与第 32 节首次开相机的实板摘要一致，播放器、19 段音频和配套模块与构建输入一致。升级包使用同一份 BOOT 和 ROOTFS，V2026122902、V2026122903 到本版的主机验签和内存暂存测试均通过。尚未实机烧录或执行 U 盘升级。
+
+## 33. V2026123102 生物识别模型免压缩存储（2026-12-31）
+
+[电脑 USB 整包](../../../install/ky50_k13_k15_ui_v2_2026123102/ky50_k13_k15_ui_v2_2026123102_USB.zip) · [U 盘升级包](../../../install/ky50_k13_k15_ui_v2_2026123102/KY50_UPDATE.zip)
+
+[SDK 构建](../../../build/Makefile)中 KY50 的 SPI NAND 目标与[发布脚本](upgrade/release.py)共用 [SquashFS 规则](tools/pva.squashfs-actions)。只对 `/system/ky50-ui/pva/` 下的 `pva.model`、`pva_face.model`、`pva_fingerprint.model` 关闭文件系统压缩，保留模型包原始内容和校验。TTS 和其他文件沿用原有压缩策略。发布时检查 UBI 中完整的原始模型字节，再解出文件逐一比对。
+
+两包的 BOOT 和 ROOTFS 一致。成品回读确认三个模型分别有 47、56、22 个未压缩数据块，内容与 V2026123101 一致。ROOTFS 的 UBI 镜像由 36.875 MiB 增至 40.25 MiB，分区仍为 70 MiB。主机验签、升级暂存和模拟中断恢复通过。应用及 VI 驱动未变。
+
+V2026123101 上一次 RGB 冷启动记录为 `preview_ms=620`、`init pva cost 30390 ms`、`preview_and_models_ms=30559`。V2026123102 本次从 Flash 启动、预览 DVP 时，这三个值分别为 523、6399、6663 ms。两次预览源及指纹头条件不同，仅记录现场值。热启应用时可能已缓存模型，不能代替烧录版冷启动对照。
+
+## 34. J7 部分 GC0328 模组出现紫条和断流（2026-12-31，SSH + NFS）
+
+同一块 K13/K15 板上，异常指纹头换用正常模组的排线后仍能复现。原程序读到 ID `0x9d` 且首帧正常，随后切回 RGB。复查两次，DVP 帧同步约 20 Hz，完整帧都停在 23，行宽过大累计 53，三路 `VbFail` 都为 0。可见首帧成功不能证明后续能持续接收。
+
+根据本地《GC0328 Application Notes》§3.3.4、§4.2 和 §4.3.2，使用三路独立测试程序在输出开启前改动单项并读回寄存器。[原始统计](evidence/dvp/20261231/pclk.csv)按运行次序排列，`fa_hex`、`drive_hex`、`sync_hex` 对应 0xFA、P0:0x24、P0:0x46。恢复 4 mA 原参数两次均只能验证首帧，二分频及 2 mA 也会停帧。只翻转 PCLK 极性可以出帧，但检查的 201 帧中有 124 帧出现疑似紫条。
+
+- 统计时每行每 8 像素抽查一对 Cb/Cr，同时超过 168 的采样点至少 5 个就标记该行。仅用于白底场景对照。探测首帧单独释放，不计入检查帧数。未存储图像。
+- `width_gt_counter`、`width_ls_counter` 是驱动的 8 位累计值，跨应用重启保留，需比较增量并注意回绕。最初两次从失流的 4 mA 切到 8 mA 后各观察到一次计数增加，随后不再增长。读取 `/proc/soph/vi_dbg` 会阻塞约 1 秒，最后三轮把读取移到连续采样结束之后。8、10、8 mA 三轮各检查 24 秒、479 帧，均无标记行，最大取帧间隔分别为 53、55、54 ms，行宽过大计数保持 155。
+- [正式初始化](gc0328.c)在通用表后、打开 F1/F2 前把 P0:0x24 从 `0x11` 覆盖为 `0x12`，只将 PCLK 从 4 mA 调到 8 mA。数据线 4 mA、同步线 8 mA、0x46=0x02、24 MHz MCLK 和约 20 fps 均保持。独立和并行采集共用该配置。未改 VI 驱动的错误处理和应用断流回退。
+- 临时 V2 主应用使用隔离人员库和模板库，实屏确认紫条消失、三路切换正常。首轮停应用前 DVP 已接收 3310 帧，行宽过大仍为 155，无断流、丢帧或 VB 分配失败。随后按 `--dvp-late`、`--dvp-paced`、`--dvp` 顺序运行 [camera_restart_check](tools/camera_restart_check.c) 两组，6 轮均收到 50 对 IR/RGB，DVP 每组依次为 32、50、34 帧，最大取帧间隔 73 ms。再热启同一主应用后首帧预览 584 ms，行宽计数未增加。
+
+板端运行文件 SHA-256 为 `2c4f3d7de4c43068e1b05c54f714d662f29002f0b4ba42de9771f8ed781a0acf`。仅通过 NFS 传输到内存并卸载，V2026123102 已发布包未变。仍需验证正式烧录冷启动、正常指纹头回归及长时间运行。
+
+## 35. V2026123103 指纹头 PCLK 10 mA 与首页启动条件（2026-12-31）
+
+[电脑 USB 烧录包](../../../install/ky50_k13_k15_ui_v2_2026123103/ky50_k13_k15_ui_v2_2026123103_USB.zip) · [SHA-256](../../../install/ky50_k13_k15_ui_v2_2026123103/ky50_k13_k15_ui_v2_2026123103_USB.zip.sha256)
+
+沿用 K13 屏幕复位、K15 Wi-Fi 使能、晴屿 V2、三项生物识别和 V2026123102 的模型免压缩规则。电脑整包会重写 SYSTEM、CFG、DATA，烧录前备份授权、配置和人员数据。
+
+### 改动
+
+- [gc0328.c](gc0328.c) 将上一轮试验的 8 mA 调为 10 mA。在打开输出前写 P0 寄存器 `0x24=0x13`，只提高 PCLK 驱动。数据线仍为 4 mA，同步线为 8 mA。时钟分频、极性、图像反色及三路采集逻辑不变。
+- [main.c](main.c) 继续并行加载模型和预热相机。过去相机首帧加动画结束即可进首页，模型仍在加载时点「管理」会遇到「人员库未就绪」。现在等待模型初始化返回、人员库打开流程结束，并在启用识别时等待推理和结果线程启动。一次性的 `startup_complete` 与运行中的 `pva_ready` 分开。未授权、未启用算法或模型初始化返回失败时，完成相应初始化后仍进入首页，保留授权或故障处理入口。人员库本身打开失败时沿用原有访问限制。
+- [ui.c](ui.c) 的 `ui_boot_tick` 只对相机首帧保留 8 秒超时，超时不会跳过模型和人员库初始化。V2 原有 2.8 秒动画播完仍未就绪时，[进度条](ui_v2/qingyu/host.inc)循环明暗变化。首页空闲计时从进入首页开始。
+
+### 验证
+
+- 主机 `make KY50_UI_VERSION=2 test` 和 V1 预览自检通过。[V2 用例](ui_v2/preview.inc)覆盖初始化已完成但相机缺失、相机就绪但算法等待超过 8 秒、进度条持续变化及完成后进入首页。
+- 192.168.31.83，SSH + 只读 NFS 传输后卸载，程序和隔离库放在内存。异常指纹头在 8 mA 和 10 mA 版分别读回 `0x24=0x12`、`0x13`，两次均为 `0x46=0x02`、`0xFA=0`。三轮 `camera_restart_check` 按 `--dvp`、`--dvp-late`、`--dvp-paced` 顺序均收到 50 对 RGB/IR，DVP 分别收到 34、32、50 帧，最大间隔分别为 67、67、73 ms。
+- 正常热启动记录为 `preview_ms=589`、`preview_and_models_ms=2015`，初始化完成后 373 ms 显示首页。另一次在隔离配置首次读取时延迟 10 秒，同一个程序在 530 ms 已收到预览帧，10 秒时仍在开机页。三项算法均启用，人员库 `ready=1`，`STARTUP init_done_ms=1494130`，`STARTUP home_ms=1494177 camera=1`，相差 47 ms。后二者为系统启动后的单调时钟时间戳。延迟由临时测试环境提供，固件没有人为等待 10 秒。
+- 实屏确认 DVP 正常、可进入管理。复查时 DVP 已收 3024 帧，三路 LostFrame、VbFail 均为 0，DVP 行宽过大计数保持原值 155。板上主程序 SHA-256 为 `4cabe6fe3b41ce2a93f5fa3918e6d0db7de5c9e5249225b5e0de9dff0bfac69e`。
+- 整包 SHA-256 为 `a52b39e77bf3066571b5f7b53d0755d1045acc4c5782604482faf16ee6ab14c6`。ZIP、包内清单及各分区 CIMG 校验通过。回读 ROOTFS 确认版本为 `2026123103`，主程序与实板测试文件逐字节一致，三个模型均未压缩。
+- 以上为内存版热启动结果。烧录后还需核对断电冷启动，串口应先出现 `STARTUP init_done_ms` 再出现 `STARTUP home_ms`。进入首页后立即点「管理」，验证无需再等待人员库初始化。未授权设备另测首页申请授权。
+
+## 36. 推理运行时整屏间歇闪黑（2026-12-31，SSH + NFS）
+
+首页无人时，时间和底部按键跟着预览一起闪，白底管理中心也闪。待机时识别继续运行，显示只在内容变化时送帧，时钟稳定。排查这类故障时同时检查屏幕实际读取的地址和应用准备写入的地址。只看合成后的图像或 VO 带宽错误计数，会漏掉写入中途的黑帧。
+
+- [VO 驱动](../../../osdrv/interdrv/vo/driver/vo_process.c) 的 `vo_get_chn_buffers` 换队列时释放旧 VB，`disp_hw_enque` 在显示中断中更新硬件地址。这两个时刻有间隔。原程序拿到 VB 后先清零全部 1,257,088 字节，屏幕可能仍在读这块内存。
+- 在同一次运行中对照，保持三路采集、三项算法和背光 150。原路径 2,294 帧中，写入前有 58 次目标地址等于当前显示地址。仅取消整帧清黑后，首页和管理页实屏均不再闪黑，但又在 2,333 帧中记录到 65 次地址重合。故仍需防止提前覆盖。
+- [显示接口](display_port.c) 只读 CV184X 的 `DISP_ADDR0_L`（`0x0a094034`），结合[最近两次送帧地址](scanout.h)避开正在扫描及尚未切换的缓冲区。三个块都忙时，[主循环](main.c)保留待显示状态，稍后重新合成。每行写满 480 个 RGB 像素，仅清零行尾 32 字节对齐区。[局部绘制调用方](../ky50_sensor/display.c)仍使用原来的清屏入口。
+- 回归使用 `make scanout-test`，板端以 `KY50_TRACE_STALL=1` 启动并查看 `DISPLAY scanout`。`busy_blocks` 累计被避开的取块次数，同一帧可能多次计数。`late_hits` 是合成结束时目标地址仍与显示地址重合的次数。前 2,400 帧分别为 284 和 0，首页约 20 fps，三路采集的 LostFrame 和 VbFail 均为 0。采集侧仍有 `WDMA buffer full` 告警，单独跟踪。
+- 现场实屏确认首页、白底管理中心恢复正常。日志确认待机触摸唤醒、IR → DVP → RGB 切换，现场确认切回 RGB 后也不闪。累计 3,300 帧时 `busy_blocks=372`、`late_hits=0`。此次只热启动隔离版，未更新 Flash，V2026123103 旧烧录包不包含此改动。
+
+### V2026123104 电脑 USB 烧录包
+
+[下载整包](../../../install/ky50_k13_k15_ui_v2_2026123104/ky50_k13_k15_ui_v2_2026123104_USB.zip) · [SHA-256](../../../install/ky50_k13_k15_ui_v2_2026123104/ky50_k13_k15_ui_v2_2026123104_USB.zip.sha256)
+
+- 晴屿 V2、LCD_RST K13、Wi-Fi 使能 K15，沿用 V2026123103 的 FIP、BOOT、恢复镜像和开发测试公钥。CFG 预置 J7 时钟交叉接线。DVP 预览逆时针 90°，完整保留 480×640 图像并居中。
+- 整包 45,247,927 字节。ZIP、文件清单、七个 CIMG 分区的偏移和 CRC 校验通过。回读 ROOTFS，版本为 `2026123104`，三项模型均未压缩。主程序与本节实板验证版逐字节一致，SHA-256 为 `94b8b6a111fb4bb4580ff4a4ee50dcd77f66dafe3ae28fbe9eeb35eb050bde22`。
+- 整包重写 SYSTEM、CFG 和 DATA，先备份授权、配置和业务数据。尚未实烧本包，冷启动后复查首页、管理中心、待机唤醒和三路切换。

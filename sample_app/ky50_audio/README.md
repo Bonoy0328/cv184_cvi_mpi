@@ -1,5 +1,51 @@
 # KY50 独立扬声器测试
 
+## 2026-12-28 K13 提示音首字保护
+
+板上的固定语音和 TTS 都出现过首字缺失。2.1 版 [ky50_ao](ky50_ao.c) 在第 10 个 DMA 周期后才开启功放，首包却可提前排到第 12 个周期。每周期 20 ms，留给功放的时间只有约 40 ms，调度延迟还会缩短这个间隔。CH 101 在约 1.4 ms 已有信号，CH 146 从第一个采样点就有信号。板上 LM4871 的开启速度受旁路电容影响，见 [TI 数据手册第 11 页](https://www.ti.com/lit/ds/symlink/lm4871.pdf#page=11)。
+
+2.2 版在实际解除功放关断后读取 DMA ACK，向上取整到下个周期边界，再给出 12 个完整的静音周期。首包到得早时由 FIFO 保留，晚到时沿用原来的安全写入距离。启动静音不计入丢帧或业务帧数。240 ms 是本板试听通过的保护时间，尚未通过示波器测量功放的最短建立时间。SPK、TTS、识别成功播报和 MIC 回放共用该逻辑。SIP 对讲保留原有低延迟调度，旧式整段写入保留原有启动静音。
+
+K13/K15 实板用 4 档、128% 增益、84% 限峰、560～3900 Hz 滤波和 DnVQE 测试。每组前两项走文件入口，最后一项将预先合成的 MB-MelGAN「您好，识别成功，请开门」去掉 WAV 头走 `--stream 0`。表中记录的是从播放器启动到首次检测到有效 DMA 周期的时间，未计入现场合成耗时。
+
+| 音源 | 2.1 | 2.2 | 两版输出帧数 |
+|---|---:|---:|---:|
+| CH 101 | 256 ms | 471 ms | 31,166 |
+| CH 146 | 248 ms | 475 ms | 56,360 |
+| MB-MelGAN 流式输入 | 303 ms | 523 ms | 123,600 |
+
+六次均为 `gap_ms=0`，现场确认 2.2 三段开头都能听全。复测运行 `make test WAV=../ky50_ui/assets/spk/ch_146.wav` 检查 [启动时序](test_start.c) 和 PCM，运行 `make all` 构建 ARM 播放器和内核模块。打包时 [run.sh](../ky50_ui/run.sh) 和 [release.py](../ky50_ui/upgrade/release.py) 均要求输出驱动 2.2。
+
+## 2026-12-28 K13 播放端 DnVQE
+
+晴屿 V2 的「管理 → 系统设置 → 硬件自检 → SPK测试」提供选曲和 DnVQE 开关。SPK、工厂 TTS、识别播报、MIC 回放都由 [factory.c](../ky50_ui/factory.c) 将 `--dnvqe 1` 或 `--dnvqe 0` 传入 [ky50_play](ky50_play.c)。应用初次使用和读取旧版配置时默认开启。命令行省略参数仍沿用旧版处理。SIP 对讲和麦克风采集保持原路径。
+
+1. [voice_fx.c](voice_fx.c) 使用 Linux ARM32 `libcvi_ssp2.a` 的 `CviAud_DnAlgo_Init/Process/DeInit`。按每次播放建立状态。掩码 `0x0f` 依次开启 70 Hz 高通、EQ、扩展与压缩、限幅。主应用无需加载动态库。厂商初始化时会打印到 stdout，导出 PCM 时将打印重定向到 stderr。
+2. 明确设置 SDK 的六个 EQ 段，避免继承 SDK 初始增益。150 Hz、1 kHz、8 kHz 为 0 dB，500 Hz、4.8 kHz 为 −1 dB，2.2 kHz 为 +1 dB。内部 `cvi_audio_pp_set_eq_params` 的入参比公开的 `CVI_EQ_CONFIG_S` 多一个前置的 32 位 enable，升级 SDK 要复核布局。
+3. 扩展阈值 −52 dB，压缩阈值 −6 dB，压缩比 2∶1，限幅 −2 dB。Linux 版限幅的 `postGain` 取 1，取 0 会静音。「加强压缩」将同一个压缩器阈值调至 −12 dB。关掉 DnVQE 后该开关恢复独立动态压缩。用户五段均衡仍可独立微调。之后沿用可选 FIR、24 → 48 kHz 插值、软件增益、前瞻限峰、音量和双声道输出。
+4. 24 kHz 单声道有符号 16 位 PCM 每次送入 160 点。流式每轮输出 2400 个源采样，保留 720 点历史，DnVQE 开启时预读 800 点。重叠区复用处理结果。最后一块补零，输出按实际点数裁切。SPK 读取并校验 WAV 后走流式 DMA，首帧及补静音统计见 `SPK first_dma_ms`、`gap_ms`。
+5. [stream_pcm](ky50_play.c) 读到首块有效 PCM 后才打开 `/dev/ky50-ao` 并调用 `KY50_STREAM_START`。这样 TTS 模型加载不占用驱动等首包的 8 秒，后续仍有原超时保护。排查时分开看 `first_pcm_ms`（合成）、`first_write_ms`（写入）和 `first_dma_ms`（开始输出）。后两项按请求时间计算，不能相加。
+
+在 `ky50_ui` 目录执行 `python3 tools/spk_wavs.py /path/to/wav.zip` 可从原始语音包重新生成测试音频，需要 FFmpeg。已生成的文件在 `assets/spk`，正常构建无需外部 ZIP。板端进入包含 `spk/` 的运行目录后执行 `sh /tmp/test_dnvqe.sh` 做 19 个音源和 8 组参数的无声对照，脚本需先从 [test_dnvqe.sh](test_dnvqe.sh) 复制。另用 [test_fx.sh](test_fx.sh) 回归旧版。两者都不打开功放。
+
+## 2026-12-28 K13 高级音效（独立处理路径）
+
+板端 `make build/ky50_play` 将 SDK 自带的 Linux ARM32 [libcvi_ssp2.a](../../lib/libcvi_ssp2.a) 静态链接进播放器。UI 和生成 TTS 的进程不加载音效库。建议先在 SPK 测试的「高级音效设置」对比一条固定语音，再切到 TTS 测试复听问题句。
+
+- [voice_fx.c](voice_fx.c) 用 `cvitek_hpfilter_create` 的 `E_FILTER_PEF` 模式独立创建五个峰值滤波器，0 dB 的频段直接跳过。未使用带默认高低频增益的组合 EQ。推荐均衡在 250、500、1000、2500、4000 Hz 分别设置 −4、−2、0、+2、+2 dB，Q 均为 1.0。
+- 压缩使用 `cvitek_drc_create` 的压缩器模式。阈值 −12 dBFS，压缩比 2:1，启动 5 ms，释放 150 ms，不另加补偿增益。保留原播放器的末级前瞻限峰，防止后续软件增益导致削顶。
+- SDK 使用归一化浮点输入。每次播放单独创建状态，单声道 24 kHz 输入按最多 160 点分块处理，末块按实长。均衡后压缩，再用保留余量的 32 位样本进入原 24→48 kHz 滤波插值。流式模式在滤波窗口移动时保留已处理的样本，避免重复推进 SDK 状态。两个开关都关时走原整数通路。
+- 本版 Linux 库的底层函数没有配套的公开 Linux 头文件。参数结构取自 [cvi_comm_aio.h](../../include/cvi_comm_aio.h)。升级 SDK 后核对 `cvi_hpf.o` 和 `cvi_drc.o` 的 DWARF 函数签名和入参，并重新跑板端频响及流式对照。RT-Thread 同名创建函数的参数数量不同。
+
+在板上运行下列两条命令验证数据，不会打开音频硬件。进入有 `spk/long.wav` 的应用运行目录，将 [test_fx.sh](test_fx.sh) 另行复制到 `/tmp`。脚本比较同一播放器的整句和流式输出，覆盖基本滤波开关、均衡、压缩以及极值。主机 `make test` 只测试参数解析和原数字路径，x86 版对启用 SDK 音效的命令返回错误。
+
+```sh
+sh /tmp/test_fx.sh ./spk/ky50_play
+./spk/ky50_play --stdout --clear --level 4 --fx '1,0,250:-4:10,500:-2:10,1000:0:10,2500:2:10,4000:2:10' ./spk/long.wav | sha256sum
+```
+
+`--fx` 前两项依次是均衡和压缩开关，随后为五组「频率 Hz、增益 dB、Q 的十倍」。旧命令不提供该参数时，两个开关均为关。
+
 ## 2026-12-25 K13 播放端 DnVQE 对照
 
 单独执行 `make dnvqe` 生成 [ky50_dnvqe](ky50_dnvqe.c)。它链接本版 Linux ARM 的 `libcvi_ssp2.a`，直接调用 `CviAud_DnAlgo_*`，沿用板上的 KY50 播放驱动。SDK 未提供这组底层函数的 Linux 头文件，换 SDK 时需复核函数签名、配置结构和每帧点数。常规固件不打包此工具。
@@ -32,11 +78,19 @@ K13 主应用与驱动 2.0 配套使用。`ky50_play --clear --level 4 --stream 
 
 流式接口定义在 [ky50_stream.h](ky50_stream.h)。打开设备后用 `KY50_STREAM_START` 启动后台 DMA，连续写入 48 kHz 双声道 PCM，每次写入长度按 4 字节对齐。写入可能只完成一部分，调用方需继续写剩余字节。结束时用 `KY50_STREAM_DRAIN` 等待缓冲区播完并读取统计。中途关闭设备会丢弃积压数据并关闭功放。一次只允许一个播放任务使用硬件。
 
-工厂 SPK、工厂 TTS 和识别成功播报都使用 [ky50_play.c](ky50_play.c) 的 `--clear`。软件增益 `CLEAR_GAIN_PERCENT` 默认为 200%，峰值上限 `CLEAR_PEAK_PERCENT` 为 100%（32767）。动态限峰仍然开启，响亮片段会自动降低增益。限峰后再乘以档位 N/8，4、6、8 档峰值上限分别为 16383、24575、32767。WAV 命令行末尾显式指定的增益会覆盖默认值。`linear` 和 `speech` 仍默认 100%。
+SPK、TTS 测试、识别播报和 MIC 回放共用 [playback.h](playback.h) 的参数。应用默认使用 `--flat` 关闭自定义滤波，保留 2 倍插值、DnVQE、200% 增益、100% 限峰和档位缩放。打开「播放滤波器」时应用传入 `--clear`，低频、高频截止的默认值分别为 580 Hz 和 3900 Hz。4、6、8 档在默认限峰下峰值上限分别为 16383、24575、32767。旧 WAV 命令行末尾的增益参数仍支持 1～200，不能和 `--gain` 同时传入。
+
+[design_clear.py](design_clear.py) 在编译时生成低频曲线及高频变化量，在 2100 Hz 处衔接。两个截止点按单位增益的约 −3 dB 标注。播放器每次启动按当前选择合成一组 513 抽头系数，整句和流式共用。下面两条命令将 48 kHz 双声道 PCM 送往摘要工具，不启用功放。
+
+```sh
+make test
+./build/host_play --stdout --clear --level 4 --gain 275 --peak 68 --low-hz 220 --high-hz 8000 ../ky50_ui/assets/spk/long.wav | sha256sum
+./build/host_play --stdout --flat --level 4 --gain 275 --peak 68 ../ky50_ui/assets/spk/long.wav | sha256sum
+```
 
 主机执行 `make test WAV="$PWD/../ky50_ui/assets/spk/long.wav"` 可检查默认增益、限峰和八档缩放，并比较流式与整句模式在不同分块长度下的双声道 PCM。板上时序和回归方法见[集成指南第 7.5 节](../../../../Doc/CV184X_TTS开发记录与应用集成指南.md)。
 
-接屏 K13 产品版请使用 [ky50_ui 的 SPK 测试](../ky50_ui/README.md#k13-工厂扬声器测试2026-12-17)。应用用 `k13=1` 常驻驱动并保留两路音频复用，传入 `--clear --level 1` 至 `--clear --level 8` 调节限峰后的输出幅度。省略 `--level` 等同 8 档。
+接屏 K13 产品版请使用 [ky50_ui 的 SPK 测试](../ky50_ui/README.md#k13-工厂扬声器测试2026-12-17)。应用用 `k13=1` 常驻驱动并保留两路音频复用，传入 `--level 1` 至 `--level 8` 调节限峰后的输出幅度。省略 `--level` 等同 8 档。
 
 ### 2026-12-21 K13 实板对照
 

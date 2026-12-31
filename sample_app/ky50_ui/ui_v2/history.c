@@ -21,7 +21,7 @@ typedef struct {
     unsigned sequence;
 } Request;
 typedef struct {
-    char name[APP_NAME_BYTES],id[APP_EMPLOYEE_BYTES],stamp[32],method[24];
+    char name[APP_NAME_BYTES],id[APP_EMPLOYEE_BYTES],stamp[32],method[24],reason[64];
     int ok;
 } Entry;
 typedef struct {
@@ -84,8 +84,10 @@ static void read_page(const Request *request,Result *result)
                 if(sqlite3_column_int(q,3) && gmtime_r(&local,&t))strftime(r->stamp,sizeof r->stamp,"%Y-%m-%d %H:%M:%S",&t);
                 else strcpy(r->stamp,"时间未校准");
                 const char *m=column(q,4);
-                strcpy(r->method,!strcmp(m,"face")?"人脸":!strcmp(m,"palm")?"掌静脉":!strcmp(m,"fingerprint")?"指纹":"其他");
+                strcpy(r->method,!strcmp(m,"face")?"人脸":!strcmp(m,"palm")?"掌静脉":!strcmp(m,"fingerprint")?"指纹":!strcmp(m,"card")?"门禁卡":!strcmp(m,"password")?"密码":"其他");
                 r->ok=!strcmp(column(q,5),"matched");
+                const char *reason=column(q,5);
+                snprintf(r->reason,sizeof r->reason,"%s",r->ok?"通过":!strcmp(reason,"unmatched")?"未通过":reason);
             }
             if(rc!=SQLITE_DONE)goto done;
         }
@@ -189,11 +191,14 @@ void history_tick(void)
     for(int i=0;i<r.count;i++){
         const Entry *v=&r.rows[i];
         lv_obj_t *row=theme_box(h.body,22,218+i*89,436,84,CARD,255,14);
-        left(row,15,8,192,*v->name?v->name:v->ok?"未设置姓名":"未登记人员",&ky50_font_24,TEXT);
-        left(row,210,10,121,v->id,&ky_18,MUTED);
-        left(row,15,47,235,v->stamp,&ky_18,MUTED);
-        left(row,252,47,98,v->method,&ky_18,MUTED);
-        theme_text(row,v->ok?"通过":"未通过",335,26,98,&ky_18,v->ok?ONLINE:ERROR_FG);
+        left(row,15,23-ky_23.line_height/2,177,*v->name?v->name:v->ok?"未设置姓名":"未登记人员",&ky_23,TEXT);
+        left(row,200,23-ky_18.line_height/2,112,v->id,&ky_18,MUTED);
+        left(row,15,60-ky_18.line_height/2,213,v->stamp,&ky_18,MUTED);
+        left(row,234,60-ky_18.line_height/2,78,v->method,&ky_18,MUTED);
+        lv_obj_t *status=theme_text(row,v->reason,320,0,104,&ky_18,v->ok?ONLINE:ERROR_FG);
+        lv_obj_set_style_max_height(status,2*ky_18.line_height,0);
+        lv_label_set_long_mode(status,LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_align(status,LV_ALIGN_RIGHT_MID,-12,0);
     }
     int page=h.filter.page;
     lv_obj_set_state(key(h.body,22,676,137,60,"上一页",PREV),LV_STATE_DISABLED,!page);

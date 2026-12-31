@@ -1,4 +1,5 @@
 #include "factory.h"
+#include "settings.h"
 #include "ky50_features.h"
 #include "access_store.h"
 #include "tts_task.h"
@@ -29,6 +30,16 @@ int factory_light_state(enum factory_light light)
 {
     if(light<0||light>=FACTORY_LIGHT_COUNT||lights_fd<0) return -1;
     return light_state[light];
+}
+int factory_light_pwm(int lcd,int level)
+{
+    if(lights_fd<0 || level<0 || level>(lcd?255:10))return -1;
+    unsigned char cmd[]={lcd?'L':'W',(unsigned char)level};
+    ssize_t n;
+    do {n=write(lights_fd,cmd,sizeof cmd);} while(n<0&&errno==EINTR);
+    if(n!=sizeof cmd){perror("LIGHT PWM");return -1;}
+    if(!lcd)light_state[FACTORY_LIGHT_WHITE]=!!level;
+    return 0;
 }
 int factory_light_toggle(enum factory_light light)
 {
@@ -79,8 +90,19 @@ static int start_player(int level,int input,const struct greeting *match,int rep
     char stamp[24];
     uint64_t request=replay?ui_monotonic_ms():match?match->requested_ms:ui_tts_request_ms();
     snprintf(stamp,sizeof(stamp),"%llu",(unsigned long long)request);
-    char *args[]={"./spk/ky50_play","--clear","--level",digit,
-                  input>=0?"--stream":"./spk/long.wav",input>=0?stamp:NULL,NULL};
+    const struct playback_settings *cfg=ui_speaker_settings();
+    if(!playback_valid(cfg))return -EINVAL;
+    char gain[12],peak[12],low[12],high[12],fx[PLAY_FX_BYTES];
+    if(playback_fx_format(fx,&cfg->fx)<0)return -EINVAL;
+    snprintf(gain,sizeof(gain),"%d",cfg->gain_percent);
+    snprintf(peak,sizeof(peak),"%d",cfg->peak_percent);
+    snprintf(low,sizeof(low),"%d",cfg->low_hz);
+    snprintf(high,sizeof(high),"%d",cfg->high_hz);
+    char *args[]={"./spk/ky50_play",cfg->filter?"--clear":"--flat","--level",digit,
+                  "--gain",gain,"--peak",peak,
+                  "--low-hz",low,"--high-hz",high,"--fx",fx,
+                  "--dnvqe",cfg->dnvqe?"1":"0",
+                  input>=0?"--stream":(char *)ui_speaker_track(),input>=0?stamp:NULL,NULL};
     posix_spawn_file_actions_t actions;
     int rc=posix_spawn_file_actions_init(&actions);
     if(rc)return -rc;
@@ -90,6 +112,8 @@ static int start_player(int level,int input,const struct greeting *match,int rep
     posix_spawn_file_actions_destroy(&actions);
     if(rc) { fprintf(stderr,"SPK player: %s\n",strerror(rc));return -rc; }
     speaker_pid=pid;
+    printf("SPK pid=%d filter=%d gain=%s peak=%s low=%s high=%s level=%d fx=%s dnvqe=%d source=%s\n",
+           (int)pid,cfg->filter,gain,peak,low,high,level,fx,cfg->dnvqe,input>=0?"stream":ui_speaker_track());
     speaker_cancelled=0;
     playing_sequence=match?match->sequence:0;
     replaying=replay;

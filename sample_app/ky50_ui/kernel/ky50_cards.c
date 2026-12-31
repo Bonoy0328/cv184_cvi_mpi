@@ -13,7 +13,7 @@
 #include <linux/math64.h>
 #include <linux/delay.h>
 #include <linux/poll.h>
-#include <linux/pwm.h>
+#include "ky50_pwm.h"
 #include <linux/uaccess.h>
 #include "em4100.h"
 
@@ -139,7 +139,7 @@ static int start_id(void)
         rc = -EOPNOTSUPP;
         goto free_gpio;
     }
-    rc = pwm_config(carrier, 4000, 8000);
+    rc = ky50_pwm_config(carrier, 4000, 8000);
     if (rc)
         goto free_gpio;
     select_pins(id_pins);
@@ -394,3 +394,4 @@ module_init(cards_init);
 module_exit(cards_exit);
 MODULE_LICENSE("GPL");
 MODULE_DESCRIPTION("KY50 onboard IC pin routing and 125 kHz ID reader");
+MODULE_VERSION("2.0");

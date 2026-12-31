@@ -2,9 +2,13 @@
 #define KY50_UI_THEME_H
 #include "design_assets.h"
 
-extern const lv_font_t ky50_font_16, ky50_font_20, ky50_font_24;
 #include "ky50_features.h"
 #if KY50_UI_VERSION == 2
+/* Shared editors use the same Medium text styles as native Qingyu rows. */
+extern const lv_font_t ky_extra_16, gate_font_19, gate_font_23;
+#define ky50_font_16 ky_extra_16
+#define ky50_font_20 gate_font_19
+#define ky50_font_24 gate_font_23
 #define BG        0xeef4fb
 #define HEADER    BG
 #define CARD      0xffffff
@@ -20,6 +24,7 @@ extern const lv_font_t ky50_font_16, ky50_font_20, ky50_font_24;
 #define LINE      0xdee8f6
 #define ERROR_FG  0xbb303a
 #else
+extern const lv_font_t ky50_font_16, ky50_font_20, ky50_font_24;
 #define BG        0x091728
 #define HEADER    0x081426
 #define CARD      0x1b3555

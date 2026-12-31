@@ -7,6 +7,7 @@
  * as a lease, even while waiting for the first DHCP reply. */
 static EthConfig saved,live,draft;
 static int manual,active,replace,pending,notice;
+int eth_ui_writing(void) { return pending; }
 static uint64_t refresh_at;
 static lv_obj_t *modes[2],*rows[ETH_FIELDS],*values[ETH_FIELDS],*clear[ETH_FIELDS];
 static lv_obj_t *message,*keypad,*info,*save_button,*description;

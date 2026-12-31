@@ -5,9 +5,14 @@
 #include <string.h>
 #include <stdlib.h>
 #include <sys/stat.h>
+#include <sys/resource.h>
 #include <unistd.h>
 #include <errno.h>
+#include <dirent.h>
+#include <fcntl.h>
 #include <time.h>
+#include <sodium.h>
+#include <stdatomic.h>
 
 static int trace_stall,async_enabled,async_quiescing;
 static int palm_quality_status=STATUS_FAILED,face_quality_status=-1;
@@ -30,7 +35,17 @@ static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
 static AccessSnapshot shared,work;
 static AccessCommand queue[8];static unsigned head,tail,count;
 static int auth_enabled;
+static enum access_context context;
+static time_t (*access_clock)(void);
+static SwapTemplates swap_templates;
+static int replacing;
+void access_set_clock(time_t (*fn)(void)){access_clock=fn;}
+void access_set_swap(SwapTemplates fn){swap_templates=fn;}
 static unsigned auth_epoch,observed_auth_epoch;
+/* Protected by lock. Never persist a management grant or key it by a
+ * reusable employee number, template slot or local user index. */
+static int64_t admin_record;
+static uint64_t admin_verified_ms;
 static UserStore store;
 static const PalmBackend *palm;
 static const FaceBackend *face;
@@ -122,10 +137,37 @@ static int finger_enroll_restore(void)
     if(rc){work.finger_ready=0;fprintf(stderr,"FINGER enrollment area restore failed\n");}
     return rc;
 }
+static void remember_identity(const AppUser *user,uint64_t ms)
+{
+    pthread_mutex_lock(&lock);
+    if(auth_epoch==observed_auth_epoch){
+        admin_record=user->is_admin&&user->enabled&&!user->deleting?user->record_id:0;
+        admin_verified_ms=ms;
+    }
+    pthread_mutex_unlock(&lock);
+}
+int access_take_admin(uint64_t now)
+{
+    int allowed=0;
+    pthread_mutex_lock(&lock);
+    if(shared.ready&&admin_record>0&&now>=admin_verified_ms&&now-admin_verified_ms<ADMIN_WINDOW_MS){
+        for(int i=0;i<shared.count;i++){
+            const AppUser *u=&shared.users[i];
+            if(u->record_id==admin_record){
+                allowed=u->enabled&&!u->deleting&&u->is_admin&&u->registered;
+                break;
+            }
+        }
+    }
+    admin_record=0;
+    pthread_mutex_unlock(&lock);
+    return allowed;
+}
 static void recognized(unsigned modality,uint64_t ms,const AppUser *user)
 {
     /* Copy the matched profile before publishing. Display text may instead
      * report an attendance write failure, and SDK IDs overlap by modality. */
+    remember_identity(user,ms);
     app_utf8_copy(work.success_name,sizeof(work.success_name),user->name);
     ++work.success_sequence;work.success_modality=modality;work.success_ms=ms;
     work.success_relay_seconds=work.app_parameters.relay_seconds;
@@ -143,12 +185,12 @@ static uint64_t success_cooldown_remaining(uint64_t ms)
 static void refresh(void)
 {
     int n=store_list(&store,work.users,APP_MAX_USERS);
-    if(n>=0)work.count=n;
+    if(n>=0&&!store_directory(&store,&work.directory))work.count=n;
     else {work.ready=0;snprintf(work.message,sizeof(work.message),"读取用户失败，请检查存储");}
 }
 static void event(enum access_event e,uint16_t uuid,const char *text)
 {
-    work.event=e;work.selected_id=uuid;++work.event_sequence;
+    work.event_epoch=observed_auth_epoch;work.event=e;work.selected_id=uuid;++work.event_sequence;
     snprintf(work.message,sizeof(work.message),"%s",text);refresh();publish();
 }
 int access_submit(const AccessCommand *c)
@@ -156,14 +198,23 @@ int access_submit(const AccessCommand *c)
     if(!c||c->count<0||c->count>APP_MAX_USERS)return -1;
     pthread_mutex_lock(&lock);
     if(count==8){pthread_mutex_unlock(&lock);return -1;}
-    queue[tail]=*c;tail=(tail+1)%8;++count;pthread_mutex_unlock(&lock);return 0;
+    queue[tail]=*c;queue[tail].epoch=auth_epoch;tail=(tail+1)%8;++count;pthread_mutex_unlock(&lock);return 0;
 }
-void access_enable_recognition(int enabled)
+unsigned access_context_set(enum access_context ctx)
 {
     pthread_mutex_lock(&lock);
-    if(auth_enabled!=!!enabled)++auth_epoch;
-    auth_enabled=!!enabled;pthread_mutex_unlock(&lock);
+    if(context!=ctx){
+        ++auth_epoch;
+        /* Successful PIN entry returns to HOME. Other contexts end the grant. */
+        if(ctx!=CTX_DOOR)admin_record=0;
+    }
+    context=ctx;
+    auth_enabled=ctx==CTX_DOOR;
+    unsigned epoch=auth_epoch;
+    pthread_mutex_unlock(&lock);
+    return epoch;
 }
+void access_enable_recognition(int enabled){access_context_set(enabled?CTX_DOOR:CTX_OFF);}
 int access_snapshot(AccessSnapshot *s,unsigned previous)
 {
     pthread_mutex_lock(&lock);int changed=shared.revision!=previous;
@@ -211,8 +262,16 @@ static int reset_old_templates(void)
     if(store_finish_templates_reset(&store))return -1;
     printf("ACCESS old user data and both SDK template databases reset for schema 3\n");return 0;
 }
+#include "access_people.inc"
+#include "access_data.inc"
 static int recover(void)
 {
+    if(resume_purge())return -1;
+    unsigned k;AppUser pending_user;int pending_rc;
+    while((pending_rc=store_removal(&store,&pending_user,&k))>0){
+        if(delete_template_kind(k,user_uuid(&pending_user,k))||store_unbind(&store,&pending_user,k,0))return -1;
+    }
+    if(pending_rc<0)return -1;
     if(finger) {
         int reset=store_fingerprint_reset_pending(&store);if(reset<0)return -1;
         if(reset) {
@@ -356,8 +415,10 @@ static int cancel(const char *reason)
     work.registering=0;work.progress=work.total=0;progress=(ResgisRes_t){0};
     unsigned kind=work.enrollment_modality;
     if(kind==CREDENTIAL_FINGER){if(finger)finger->clear();finger_enroll_restore();}else if(enrollment_is_face()){if(face)face->clear();}else if(palm)palm->clear();
-    if(delete_template_kind(kind,enrolling_template_uuid)||store_cancel_enroll_kind(&store,id,reason,kind)) {
-        work.palm_ready=work.face_ready=0;event(ACCESS_EVENT_ERROR,id,"取消待恢复，请重启重试");return -1;
+    int restore=replacing;replacing=0;
+    if(restore?swap_templates(kind,SWAP_ABORT):
+       (delete_template_kind(kind,enrolling_template_uuid)||store_cancel_enroll_kind(&store,id,reason,kind))) {
+        work.ready=0;event(ACCESS_EVENT_ERROR,id,"取消待恢复，请重启重试");return -1;
     }
     snprintf(work.message,sizeof(work.message),"已取消注册");refresh();publish();return 0;
 }
@@ -370,6 +431,10 @@ int access_start_async(void)
 void access_close(void)
 {
     if(async_enabled){bio_worker_stop();async_enabled=0;}
+    pin_shutdown();sodium_memzero(&prepared,sizeof prepared);
+    pthread_mutex_lock(&lock);
+    sodium_memzero(queue,sizeof queue);head=tail=count=0;admin_record=0;
+    pthread_mutex_unlock(&lock);
     cancel("application shutdown");store_close(&store);palm=NULL;face=NULL;finger=NULL;
     ir_exposure_init(&exposure,NULL,-1);
 }
@@ -467,10 +532,14 @@ void access_poll(uint64_t ms)
 {
     async_quiescing=0;
     pthread_mutex_lock(&lock);int recognize=auth_enabled;unsigned epoch=auth_epoch;pthread_mutex_unlock(&lock);
-    if(async_enabled&&epoch!=observed_auth_epoch){bio_worker_cancel(0);observed_auth_epoch=epoch;}
+    sync_context(epoch);
+    if(pin_active){pin_poll(ms);return;}
     if(async_enabled&&!recognize&&!work.registering){bio_worker_cancel(CREDENTIAL_FACE);bio_worker_cancel(CREDENTIAL_FINGER);}
     if(!recognize){finger_candidates=0;finger_unmatched=0;candidate_count=latched=0;unmatched_since=0;face_candidates=face_latched=0;face_unmatched=0;}
-    if(*work.recognition&&(!recognize||ms-last_event>2500)) {
+    /* A successful PIN returns to HOME on the next UI poll. Keep its
+     * feedback if inference polls again before the UI handles that event. */
+    int pin_result=work.matched>0&&work.event_epoch==epoch&&work.event==ACCESS_EVENT_OPEN;
+    if(*work.recognition&&((!recognize&&!pin_result)||ms-last_event>2500)) {
         work.matched=0;work.recognition[0]=0;publish();
     }
     if(work.registering&&ms-session_started>120000) {
@@ -483,17 +552,19 @@ void access_poll(uint64_t ms)
         if(pending){async_quiescing=1;bio_worker_cancel(0);if(bio_worker_busy())return;}
     }
     pthread_mutex_lock(&lock);have=count>0;
-    if(have){c=queue[head];head=(head+1)%8;--count;}
+    if(have){c=queue[head];sodium_memzero(&queue[head],sizeof c);head=(head+1)%8;--count;}
     pthread_mutex_unlock(&lock);if(!have)return;
     if(c.type==ACCESS_PARAMETERS){set_parameters(&c.parameters);return;}
     if(c.type==ACCESS_FACE_PARAMETERS){set_face_parameters(&c.face_parameters);return;}
     if(c.type==ACCESS_APP_PARAMETERS){set_app_parameters(&c.app_parameters);return;}
-    if(!work.ready){event(ACCESS_EVENT_ERROR,0,"用户数据库不可用");return;}
+    if(c.type==ACCESS_DATA_QUERY||c.type==ACCESS_DATA_APPLY){data_command(&c);return;}
+    if(!work.ready){sodium_memzero(&c,sizeof c);event(ACCESS_EVENT_ERROR,0,"用户数据库不可用");return;}
+    if(c.type>=ACCESS_EDIT){people_command(&c,ms);sodium_memzero(&c,sizeof c);return;}
     work.busy=1;publish();
     if(c.type==ACCESS_CREATE) {
         AppUser u={0};int rc=store_create(&store,c.employee_id,c.name,&u);
         work.busy=0;
-        event(rc?ACCESS_EVENT_ERROR:ACCESS_EVENT_CREATED,u.local_id,rc==-2?"工号已存在，请重新输入":rc==-3?"当前用户容量已满":rc?"用户保存失败，请重试":"用户已保存，请选择注册类型");
+        event(rc?ACCESS_EVENT_ERROR:ACCESS_EVENT_CREATED,u.local_id,rc==-2?"工号已存在，请重新输入":rc==-3?"当前用户容量已满":rc?"用户保存失败，请重试":"用户已保存，请选择注册方式");
     } else if(c.type==ACCESS_ENROLL) {
         if(cancel("new registration"))goto finished;
         unsigned kind=c.modality?c.modality:CREDENTIAL_PALM;
@@ -504,12 +575,13 @@ void access_poll(uint64_t ms)
         if(store_get(&store,c.local_id,&enrolling)||enrolling.deleting) {
             work.busy=0;event(ACCESS_EVENT_ERROR,c.local_id,"用户不存在或正在删除");return;
         }
-        if(user_state(&enrolling,kind)==CRED_REGISTERED||
+        int again=c.replace&&user_state(&enrolling,kind)==CRED_REGISTERED;
+        if((!again&&user_state(&enrolling,kind)==CRED_REGISTERED)||
            user_state(&enrolling,kind)==CRED_PENDING) {
             work.busy=0;event(ACCESS_EVENT_ERROR,c.local_id,"该方式已注册或模板不可用，请勿重复注册");return;
         }
-        int template_uuid=is_finger?finger->pick_free():is_face?(face->pick_free?face->pick_free():-1):(palm->pick_free?palm->pick_free():-1);
-        if(template_uuid<0||template_uuid>=APP_TEMPLATE_SLOTS||template_exists(kind,template_uuid)!=0) {
+        int template_uuid=again?user_uuid(&enrolling,kind):is_finger?finger->pick_free():is_face?(face->pick_free?face->pick_free():-1):(palm->pick_free?palm->pick_free():-1);
+        if(template_uuid<0||template_uuid>=APP_TEMPLATE_SLOTS||template_exists(kind,template_uuid)!=again) {
             work.busy=0;event(ACCESS_EVENT_ERROR,c.local_id,"该方式模板库已满或编号查询失败");return;
         }
         int capacity=is_finger?finger->capacity():is_face?face->capacity():palm->capacity();
@@ -519,10 +591,11 @@ void access_poll(uint64_t ms)
         if(is_finger&&(!finger->set_enrolling||finger->set_enrolling(1))) {
             finger_enroll_restore();work.busy=0;event(ACCESS_EVENT_ERROR,c.local_id,"指纹注册参数设置失败");return;
         }
-        if(store_prepare_enroll_kind(&store,c.local_id,kind,template_uuid)) {
+        if(again?swap_begin(kind,template_uuid):store_prepare_enroll_kind(&store,c.local_id,kind,template_uuid)) {
             if(is_finger)finger_enroll_restore();
             work.busy=0;event(ACCESS_EVENT_ERROR,c.local_id,"无法开始注册，请重试");return;
         }
+        replacing=again;
         if(is_finger)finger_enroll_reset();
         progress=(ResgisRes_t){.status=STATUS_IN_REGISING,.total=capacity};
         enrolling_template_uuid=template_uuid;
@@ -535,6 +608,12 @@ void access_poll(uint64_t ms)
         cancel("user cancelled");
     } else if(c.type==ACCESS_DELETE) {
         if(cancel("user deletion"))goto finished;
+        int admins=0,selected=0;
+        for(int i=0;i<work.count;i++)if(work.users[i].is_admin){
+            admins++;
+            for(int j=0;j<c.count;j++)if(work.users[i].local_id==c.ids[j]){selected++;break;}
+        }
+        if(admins&&admins==selected&&!c.confirmed){work.busy=0;event(ACCESS_EVENT_ERROR,0,"请再次确认删除最后一位管理员");return;}
         int failed=0,deleted=0;
         for(int i=0;i<c.count;i++) {
             AppUser u;if(store_get(&store,c.ids[i],&u)||!templates_available(&u)){failed++;continue;}
@@ -564,7 +643,7 @@ static const char *quality(int s)
 static void palm_auth_complete(int auth_result,const User_For_C_t *result,const IrExposureProof *proof,uint64_t ms)
 {
     AppUser u;
-    int match=auth_result>0 && !store_get_by_template(&store,CREDENTIAL_PALM,result->uuid,&u) && u.enabled&&!u.deleting&&u.palm_state==CRED_REGISTERED;
+    int match=auth_result>0 && !store_get_by_template(&store,CREDENTIAL_PALM,result->uuid,&u) && u.palm_state==CRED_REGISTERED;
     if(match) {
         unmatched_since=0;
         if(!candidate_count||candidate_uuid!=result->uuid){candidate_uuid=result->uuid;candidate_count=1;}else ++candidate_count;
@@ -572,11 +651,11 @@ static void palm_auth_complete(int auth_result,const User_For_C_t *result,const 
             printf("PALM_CONFIRM samples=%d event_wait_ms=%llu uptime_ms=%llu\n",candidate_count,
                 (unsigned long long)success_cooldown_remaining(ms),(unsigned long long)ms);
         if(candidate_count>=work.app_parameters.match_confirmations&&!success_cooldown_remaining(ms)) {
+            if(!allow_match(&u,CREDENTIAL_PALM,result->targetDist,ms)){latched=1;return;}
             uint64_t record_begin=access_us();int record_result=store_record_match(&store,&u,result->targetDist,ms);
             trace_stage("palm","attendance",record_begin,record_result);
-            if(record_result)snprintf(work.recognition,sizeof(work.recognition),"识别成功，记录保存失败");
-            else snprintf(work.recognition,sizeof(work.recognition),"识别成功  %s\n工号 %s",*u.name?u.name:"未设置姓名",u.employee_id);
-            work.matched=1;work.score=result->targetDist;last_event=ms;latched=success_hold=1;
+            match_feedback(&u,CREDENTIAL_PALM,ms,record_result);
+            work.score=result->targetDist;latched=success_hold=1;
             recognized(CREDENTIAL_PALM,ms,&u);
             printf("ACCESS match local_id=%u palm_uuid=%u score=%.4f\n",u.local_id,result->uuid,result->targetDist);
             printf("PALM_SESSION success_hold features=%u auth=%u\n",feature_total,auth_total);
@@ -590,8 +669,8 @@ static void palm_auth_complete(int auth_result,const User_For_C_t *result,const 
         candidate_count=0;
         if(!unmatched_since)unmatched_since=ms;
         if(ms-unmatched_since>2000&&ms-last_event>=3000) {
-            if(store_record_unknown(&store,ms))fprintf(stderr,"ACCESS unmatched event storage failed\n");
-            snprintf(work.recognition,sizeof(work.recognition),"未识别到已注册用户");work.matched=-1;last_event=ms;latched=1;publish();
+            if(current_context()==CTX_DOOR&&store_record_unknown(&store,ms))fprintf(stderr,"ACCESS unmatched event storage failed\n");
+            latched=1;access_reject("未识别到已注册用户",ms);
         }
     }
 }
@@ -624,7 +703,9 @@ static int palm_feature_complete(HandPoseRes_t *pose,uint8_t *feat,int result,in
         work.status=progress.status;work.progress=progress.progress;work.total=progress.total;
         if(progress.status==STATUS_REGIS_SUCCESS) {
             uint16_t id=enrolling.local_id;work.registering=0;palm->clear();
-            if(palm->complete(enrolling_template_uuid)!=1||store_finish_enroll(&store,id,pose->leftOrRight)) {
+            int result=finish_biometric(CREDENTIAL_PALM,pose->leftOrRight);
+            if(result==-2)event(ACCESS_EVENT_ERROR,id,"重录失败，已保留原方式");
+            else if(result) {
                 /* Leave the durable operation pending for next-start recovery. */
                 work.palm_ready=0;event(ACCESS_EVENT_ERROR,id,"注册保存待恢复，请重启重试");
             } else {event(ACCESS_EVENT_ENROLLED,id,"掌静脉注册成功");printf("ACCESS enrolled local_id=%u palm_uuid=%u progress=%d/%d\n",id,enrolling_template_uuid,progress.progress,progress.total);}
@@ -716,7 +797,7 @@ static void face_auth_complete(int auth_result,const User_For_C_t *result_user,u
 {
     AppUser u;
     int matched=auth_result>0&&!store_get_by_template(&store,CREDENTIAL_FACE,result_user->uuid,&u)&&
-                u.enabled&&!u.deleting&&u.face_state==CRED_REGISTERED;
+                u.face_state==CRED_REGISTERED;
     if(matched) {
         face_unmatched=0;
         if(!face_candidates||face_candidate!=result_user->uuid){face_candidate=result_user->uuid;face_candidates=1;face_candidate_started=ms;}else ++face_candidates;
@@ -724,20 +805,19 @@ static void face_auth_complete(int auth_result,const User_For_C_t *result_user,u
             printf("FACE_CONFIRM samples=%d event_wait_ms=%llu uptime_ms=%llu\n",face_candidates,
                 (unsigned long long)success_cooldown_remaining(ms),(unsigned long long)ms);
         if(face_candidates>=work.app_parameters.match_confirmations&&!success_cooldown_remaining(ms)) {
+            if(!allow_match(&u,CREDENTIAL_FACE,result_user->targetDist,ms)){face_latched=1;return;}
             uint64_t record_begin=access_us();int record_result=store_record_match_kind(&store,&u,result_user->targetDist,ms,CREDENTIAL_FACE);
             trace_stage("face","attendance",record_begin,record_result);
-            if(record_result)
-                snprintf(work.recognition,sizeof(work.recognition),"识别成功，记录保存失败");
-            else snprintf(work.recognition,sizeof(work.recognition),"人脸识别成功  %s\n工号 %s",*u.name?u.name:"未设置姓名",u.employee_id);
-            work.matched=1;work.score=result_user->targetDist;last_event=ms;face_held=face_latched=1;
+            match_feedback(&u,CREDENTIAL_FACE,ms,record_result);
+            work.score=result_user->targetDist;face_held=face_latched=1;
             recognized(CREDENTIAL_FACE,ms,&u);
             printf("ACCESS face match local_id=%u face_uuid=%u score=%.4f confirm_ms=%llu samples=%d\n",u.local_id,result_user->uuid,result_user->targetDist,(unsigned long long)(ms-face_candidate_started),face_candidates);
         }
     } else {
         face_candidates=0;if(!face_unmatched)face_unmatched=ms;
         if(ms-face_unmatched>2000&&ms-last_event>=3000) {
-            if(store_record_unknown_kind(&store,ms,CREDENTIAL_FACE))fprintf(stderr,"ACCESS face event storage failed\n");
-            snprintf(work.recognition,sizeof(work.recognition),"未识别到已注册用户");work.matched=-1;last_event=ms;face_latched=1;publish();
+            if(current_context()==CTX_DOOR&&store_record_unknown_kind(&store,ms,CREDENTIAL_FACE))fprintf(stderr,"ACCESS face event storage failed\n");
+            face_latched=1;access_reject("未识别到已注册用户",ms);
         }
     }
 }
@@ -754,7 +834,9 @@ static void face_feature_complete(FacePoseRes_t *pose,uint8_t *feat,int result,c
         work.status=progress.status;work.progress=progress.progress;work.total=progress.total;
         if(progress.status==STATUS_REGIS_SUCCESS) {
             uint16_t id=enrolling.local_id;work.registering=0;face->clear();
-            if(face->complete(enrolling_template_uuid)!=1||store_finish_enroll_kind(&store,id,-1,CREDENTIAL_FACE)) {
+            int result=finish_biometric(CREDENTIAL_FACE,-1);
+            if(result==-2)event(ACCESS_EVENT_ERROR,id,"重录失败，已保留原方式");
+            else if(result) {
                 work.face_ready=0;event(ACCESS_EVENT_ERROR,id,"人脸注册保存待恢复，请重启重试");
             } else {event(ACCESS_EVENT_ENROLLED,id,"人脸注册成功");printf("ACCESS face enrolled local_id=%u face_uuid=%u\n",id,enrolling_template_uuid);}
         } else if(progress.status==STATUS_REGIS_FAILED||progress.status==STATUS_REGIS_FAILED_ALREADY_REGIS||progress.status==STATUS_REGIS_FAILED_MULTIY_REGIS) {
@@ -844,7 +926,7 @@ int access_consume_results(uint64_t ms)
     pthread_mutex_lock(&lock);
     int recognize=auth_enabled,pending=count>0;unsigned epoch=auth_epoch;
     pthread_mutex_unlock(&lock);
-    if(epoch!=observed_auth_epoch){bio_worker_cancel(0);observed_auth_epoch=epoch;}
+    sync_context(epoch);
     /* A queued config/user command invalidates old work before it is applied. */
     if(pending||async_quiescing){bio_worker_cancel(0);return 0;}
     BioJob result;
@@ -896,7 +978,7 @@ void access_biometrics_frame(uint8_t *ir,uint8_t *nv12,uint16_t w,uint16_t h,
     if(async_enabled) {
         /* Navigation can occur while the two Pose calls are running. */
         pthread_mutex_lock(&lock);unsigned epoch=auth_epoch;pthread_mutex_unlock(&lock);
-        if(epoch!=observed_auth_epoch){bio_worker_cancel(0);observed_auth_epoch=epoch;}
+        sync_context(epoch);
         if(face_found<=0){bio_worker_cancel(CREDENTIAL_FACE);face_quality_ms=0;}
     }
     access_frame(ir,w,h,hand,hand_found,rgb_preview,ms);
@@ -991,7 +1073,9 @@ static void finger_complete(BioJob *job,uint64_t ms)
             uint16_t id=enrolling.local_id;work.registering=0;finger->clear();
             printf("FINGER_ENROLL success local_id=%u fingerprint_uuid=%u progress=%d/%d presses=5\n",id,enrolling_template_uuid,progress.progress,progress.total);
             int restored=finger_enroll_restore();
-            if(finger->complete(enrolling_template_uuid)!=1||store_finish_enroll_kind(&store,id,-1,CREDENTIAL_FINGER)) {
+            int result=finish_biometric(CREDENTIAL_FINGER,-1);
+            if(result==-2)event(ACCESS_EVENT_ERROR,id,"重录失败，已保留原方式");
+            else if(result) {
                 work.finger_ready=0;event(ACCESS_EVENT_ERROR,id,"指纹注册保存待恢复，请重启重试");
             } else event(restored?ACCESS_EVENT_ERROR:ACCESS_EVENT_ENROLLED,id,restored?"指纹已保存，参数恢复失败，请重启":"指纹注册成功");
         } else if(progress.status==STATUS_REGIS_FAILED||progress.status==STATUS_REGIS_FAILED_ALREADY_REGIS||progress.status==STATUS_REGIS_FAILED_MULTIY_REGIS) {
@@ -1009,24 +1093,24 @@ static void finger_complete(BioJob *job,uint64_t ms)
     if(!enabled||work.registering||finger_held||finger_latched||!job->auth_ran)return;
     AppUser u;
     int matched=job->auth_result>0&&!store_get_by_template(&store,CREDENTIAL_FINGER,job->user.uuid,&u)&&
-        u.enabled&&!u.deleting&&u.finger_state==CRED_REGISTERED;
+        u.finger_state==CRED_REGISTERED;
     if(matched) {
         finger_unmatched=0;
         if(!finger_candidates||finger_candidate!=job->user.uuid){finger_candidate=job->user.uuid;finger_candidates=1;}else ++finger_candidates;
         if(finger_candidates>=work.app_parameters.match_confirmations&&!success_cooldown_remaining(ms)) {
+            if(!allow_match(&u,CREDENTIAL_FINGER,job->user.targetDist,ms)){finger_latched=1;return;}
             uint64_t begin=access_us();int rc=store_record_match_kind(&store,&u,job->user.targetDist,ms,CREDENTIAL_FINGER);
             trace_stage("fingerprint","attendance",begin,rc);
-            if(rc)snprintf(work.recognition,sizeof(work.recognition),"识别成功，记录保存失败");
-            else snprintf(work.recognition,sizeof(work.recognition),"指纹识别成功  %s\n工号 %s",*u.name?u.name:"未设置姓名",u.employee_id);
-            work.matched=1;work.score=job->user.targetDist;last_event=ms;finger_held=finger_latched=1;
+            match_feedback(&u,CREDENTIAL_FINGER,ms,rc);
+            work.score=job->user.targetDist;finger_held=finger_latched=1;
             recognized(CREDENTIAL_FINGER,ms,&u);
             printf("ACCESS fingerprint match local_id=%u finger_uuid=%u score=%.4f samples=%d\n",u.local_id,job->user.uuid,job->user.targetDist,finger_candidates);
         }
     } else {
         finger_candidates=0;if(!finger_unmatched)finger_unmatched=ms;
         if(ms-finger_unmatched>2000&&ms-last_event>=3000) {
-            store_record_unknown_kind(&store,ms,CREDENTIAL_FINGER);
-            snprintf(work.recognition,sizeof(work.recognition),"未识别到已注册用户");work.matched=-1;last_event=ms;finger_latched=1;publish();
+            if(current_context()==CTX_DOOR)store_record_unknown_kind(&store,ms,CREDENTIAL_FINGER);
+            finger_latched=1;access_reject("未识别到已注册用户",ms);
         }
     }
 }

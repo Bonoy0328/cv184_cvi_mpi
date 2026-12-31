@@ -3,6 +3,7 @@
 #include "screens.h"
 #include "ui_theme.h"
 #include "access.h"
+#include "user_ui.h"
 #include "upgrade_ui.h"
 #include "wlan_ui.h"
 #include <stdio.h>
@@ -12,7 +13,7 @@ typedef lv_obj_t O;
 static struct {
     O *root,*users,*result,*result_text,*notice,*delay,*feedback,*save;
     O *date_value,*time_value;
-    int network,camera_state,seconds,waiting;
+    int ethernet,wifi,camera_state,seconds,waiting;
     unsigned sequence;
     uint32_t toast_start,boot_floor;
     time_t updated;
@@ -34,6 +35,8 @@ static void nav(lv_event_t *e)
 {
     ui_show((enum ui_page)(intptr_t)lv_event_get_user_data(e),0);
 }
+
+#include "maintenance.inc"
 
 /* "go" actions are whitelisted. In particular a template may never authorize
  * a person, trigger a relay, or simulate a successful credential. */
@@ -64,10 +67,10 @@ static bool action(gate_page_t page,const char *key,void *ctx)
     else if(!strcmp(key,"back"))ui_show(u.back,0);
     else if(!strcmp(key,"admin"))ui_show(UI_MENU,0);
     else if(!strcmp(key,"bell"))ui_show(UI_BELL,0);
-    else if(page==GATE_PIN && !strncmp(key,"num:",4)) {
-        v2_pin_key(key+4);
-        if(!strcmp(key,"num:ok"))unavailable();
-    } else if(page==GATE_DOOR && !strcmp(key,"set:0:2"))ui_show(UI_DELAY,0);
+    else if(page==GATE_DATA&&!strncmp(key,"set:0:",6)&&key[6]>='1'&&key[6]<='4'&&!key[7])
+        ui_show(UI_DATA_CONFIRM,key[6]-'0');
+    else if(page==GATE_LIGHT && !strncmp(key,"set:",4))light_page_action(key);
+    else if(page==GATE_DOOR && !strcmp(key,"set:0:2"))ui_show(UI_DELAY,0);
     else if(page==GATE_NET && !strcmp(key,"set:0:1"))ui_show(UI_ETH,0);
     else if(page==GATE_NET && !strcmp(key,"set:0:2"))ui_show(UI_WLAN,0);
     else if(page==GATE_NET && !strcmp(key,"set:0:3"))
@@ -119,7 +122,6 @@ static const char *caption(gate_page_t page,const char *key,unsigned i,const cha
         if(i==22)return "当前时间";
         if(i==31)return "--:--:--";
         break;
-    case GATE_LIGHT:if(i==15&&!KY50_ISP_TUNING)return "60 秒";break;
     case GATE_INFO:
         if(i==9)return "KY50";
         if(i==11)return "处理器";
@@ -154,9 +156,9 @@ static void info(void)
     char fw[24]="--";
     if(version)snprintf(fw,sizeof fw,"V%u",version);
     O *row=theme_box(qy_node(5),24,382,432,76,CARD,255,20);
-    O *t=theme_text(row,"固件版本",34,22,112,&ky_23,TEXT);
+    O *t=theme_text(row,"固件版本",19,38-ky_23.line_height/2,112,&ky_23,TEXT);
     lv_obj_set_style_text_align(t,LV_TEXT_ALIGN_LEFT,0);
-    t=theme_text(row,fw,204,24,190,&ky_18,MUTED);
+    t=theme_text(row,fw,223,38-ky_18.line_height/2,190,&ky_18,MUTED);
     lv_obj_set_style_text_align(t,LV_TEXT_ALIGN_RIGHT,0);
 }
 static void change_delay(lv_event_t *e)
@@ -198,16 +200,19 @@ static void delay_editor(void)
 
 void v2_access(const AccessSnapshot *s)
 {
+    if(ui_current_page()==UI_DATA_CONFIRM){maintenance_update(&s->review);return;}
     if(gate_current()==GATE_COUNT)stats(s);
     if(u.users){
         if(s->ready)lv_label_set_text_fmt(u.users,"已登记 %d 人",s->count);
         else lv_label_set_text(u.users,"人员库未就绪");
     }
     if(u.result){
-        lv_obj_set_hidden(u.result,!*s->recognition);
-        lv_obj_set_style_bg_color(u.result,lv_color_hex(s->matched>0?0x006e60:0xb33746),0);
-        lv_obj_set_height(u.result_text,ky50_font_24.line_height*(strchr(s->recognition,'\n')?2:1));
-        lv_label_set_text(u.result_text,s->recognition);
+        int positive;
+        const char *text=user_ui_result(s,&positive);
+        lv_obj_set_hidden(u.result,!*text);
+        lv_obj_set_style_bg_color(u.result,lv_color_hex(positive?0x006e60:0xb33746),0);
+        lv_obj_set_height(u.result_text,ky50_font_24.line_height*(strchr(text,'\n')?2:1));
+        lv_label_set_text(u.result_text,text);
     }
     if(u.delay){
         if(u.waiting && u.sequence!=s->app_parameters_sequence){
@@ -230,8 +235,12 @@ void v2_update(int ethernet,time_t now,int camera)
         qy_video_ready(camera>0);
     }
     if(p==GATE_HOME||p==GATE_STANDBY){
-        int net=ethernet>0||wlan_ui_online();
-        if(net!=u.network){u.network=net;qy_network(net);}
+        int wired=ethernet>0,wifi=wlan_ui_online();
+        if(wired!=u.ethernet || wifi!=u.wifi){
+            u.ethernet=wired;
+            u.wifi=wifi;
+            qy_network(wired,wifi);
+        }
     } else if(p!=GATE_TIME && p!=GATE_BELL)return;
     if(u.updated==now)return;
     u.updated=now;
@@ -259,24 +268,26 @@ void v2_frame(uint32_t age)
     u.boot_floor=age;
     qy_boot_frame(age);
 }
+int v2_writing(void){return u.waiting;}
 void v2_tick(void)
 {
     if(u.notice && lv_tick_elaps(u.toast_start)>=1600)lv_obj_set_hidden(u.notice,true);
     if(ui_current_page()==UI_HISTORY)history_tick();
 }
 
-int v2_build(O *root,enum ui_page page,enum ui_page previous,time_t now)
+int v2_build(O *root,enum ui_page page,enum ui_page previous,time_t now,int feature)
 {
     memset(&u,0,sizeof u);
-    u.root=root;u.camera_state=u.network=-1;u.updated=-1;
+    u.root=root;u.camera_state=u.ethernet=u.wifi=-1;u.updated=-1;
     /* Full device editors keep the original data model, lifetime and hardware
      * cleanup. ui_theme supplies the same palette, navigation and icons. */
     if(page==UI_DELAY)delay_editor();
+    else if(page==UI_DATA_CONFIRM)maintenance_open(feature);
     else if(page==UI_HISTORY){
         theme_heading(root,"通行记录",nav,previous==UI_ATTENDANCE?previous:UI_QUERY);
         history_open(root,now);
     }else{
-        if(page==UI_USERS||page==UI_PARAMETERS||page==UI_FACTORY)return 0;
+        if(page==UI_INPUT||page==UI_DEPARTMENT||page==UI_USERS||page==UI_PARAMETERS||page==UI_FACTORY)return 0;
         const struct route *route=NULL;
         for(size_t i=0;i<sizeof routes/sizeof routes[0];i++)
             if(routes[i].page==page){route=&routes[i];break;}
@@ -295,7 +306,8 @@ int v2_build(O *root,enum ui_page page,enum ui_page previous,time_t now)
             break;
         case UI_STANDBY:lv_label_set_text(qy_node(0),"KY50");break;
         case UI_MENU:u.users=qy_node(7);lv_obj_set_width(u.users,220);break;
-        case UI_INPUT:theme_text(body,"密码验证暂未开放",40,269,400,&ky_18,MUTED);break;
+        case UI_LIGHT:light_page_open();break;
+
         case UI_NET:
             /* Reuse the three network slots for the actual editors. */
             lv_obj_set_width(qy_node(19),200);
@@ -304,11 +316,17 @@ int v2_build(O *root,enum ui_page page,enum ui_page previous,time_t now)
         case UI_TIME:
             gate_switch("set:0:1",true);
             u.date_value=qy_node(26);u.time_value=qy_node(31);
-            lv_obj_set_x(u.time_value,276);lv_obj_set_width(u.time_value,139);
+            lv_obj_set_x(u.time_value,266);lv_obj_set_width(u.time_value,139);
             break;
         case UI_DOOR:
+            {
+                O *b=theme_button(qy_node(5),24,890,432,76,nav,UI_GROUP_LIST);
+                O *label=theme_text(b,"门禁时段",18,37-ky_23.line_height/2,112,&ky_23,TEXT);
+                lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_LEFT,0);
+                theme_icon(b,qy_image(QY_RIGHT),402,38,MUTED);
+            }
             u.delay=qy_node(15);
-            lv_obj_set_x(u.delay,316);lv_obj_set_width(u.delay,95);
+            lv_obj_set_x(u.delay,310);lv_obj_set_width(u.delay,95);
             break;
         case UI_INFO:info();break;
         default:break;

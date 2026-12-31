@@ -56,7 +56,7 @@ int main(void){
     access_close();snprintf(path,sizeof(path),"%s/users.sqlite3",dir);sqlite3 *old;assert(!sqlite3_open(path,&old));
     assert(!sqlite3_exec(old,"PRAGMA user_version=3; UPDATE credentials SET state=2,template_uuid=7,model_id='old-full-image' WHERE kind='fingerprint'",NULL,NULL,NULL));sqlite3_close(old);fingers[7]=1;
     assert(!access_open_modalities(dir,&palm,&face,&fp));UserStore view;assert(!store_open(&view,path));
-    AppUser u=get_user(&view,person);assert(!fingers[7]&&u.finger_uuid<0);assert(u.face_uuid==0&&u.palm_uuid==0&&u.registered==3&&scalar(view.db,"PRAGMA user_version")==4);
+    AppUser u=get_user(&view,person);assert(!fingers[7]&&u.finger_uuid<0);assert(u.face_uuid==0&&u.palm_uuid==0&&u.registered==3&&scalar(view.db,"PRAGMA user_version")==5);
     uint16_t finger_person=create_named_user("5001","李四");command((AccessCommand){.type=ACCESS_ENROLL,.local_id=finger_person,.modality=CREDENTIAL_FINGER});assert(snap.registering&&fp_picks==1);
     for(int i=0;i<5;i++){finger_frame(0);}assert(fp_features==0&&fp_progress==0);
     assert(fp_enrolling==1 && snap.total==50);
@@ -98,10 +98,14 @@ int main(void){
     assert(fp_enrolling==0);
     assert(!snap.registering&&snap.event==ACCESS_EVENT_ENROLLED&&fp_picks==1);
     u=get_user(&view,finger_person);assert(u.finger_uuid==0&&u.face_uuid==-1&&u.palm_uuid==-1&&u.registered==4);
+    command((AccessCommand){.type=ACCESS_EDIT,.local_id=finger_person,.field=FIELD_ADMIN,.record_id=u.record_id,.value=1});
     command((AccessCommand){.type=ACCESS_APP_PARAMETERS,.app_parameters={3,3,1,1,0,0}});access_enable_recognition(1);
     int hb=hand_feats,fb=face_feats;finger_frame(1);frame(1,1);frame(1,1);
     assert(snap.success_sequence==1&&snap.success_modality==CREDENTIAL_FINGER&&hand_feats==hb&&face_feats==fb);
     assert(!strcmp(snap.success_name,"李四"));
+    assert(access_take_admin(snap.success_ms+29999));
+    command((AccessCommand){.type=ACCESS_EDIT,.local_id=finger_person,.field=FIELD_ADMIN,.record_id=u.record_id,.value=0,.confirmed=1});
+    assert(snap.event==ACCESS_EVENT_UPDATED);
     int before=fp_auth;for(int i=0;i<8;i++)finger_frame(1);assert(fp_auth==before);
     finger_frame(0);
     for(int i=0;i<8;i++){ms+=10;access_observe_finger(0,seq,ms);}

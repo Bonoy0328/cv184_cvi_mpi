@@ -1,6 +1,7 @@
 #ifndef KY50_ACCESS_H
 #define KY50_ACCESS_H
 #include "access_store.h"
+#include <time.h>
 #include "pvaTypeDef.h"
 #include "pvaFingerprint.h"
 #include "ir_exposure.h"
@@ -60,19 +61,39 @@ typedef struct {
 #define FINGER_ENROLL_PER_PRESS 10
 #define FINGER_ENROLL_TOTAL (FINGER_ENROLL_PRESSES*FINGER_ENROLL_PER_PRESS)
 enum finger_enroll_phase { FINGER_WAIT_PRESS, FINGER_COLLECT, FINGER_WAIT_RELEASE };
-enum access_command_type { ACCESS_CREATE, ACCESS_ENROLL, ACCESS_CANCEL, ACCESS_DELETE, ACCESS_PARAMETERS, ACCESS_FACE_PARAMETERS, ACCESS_APP_PARAMETERS };
+enum access_context { CTX_OFF, CTX_DOOR, CTX_PIN, CTX_BIND, CTX_SET_PIN, CTX_MAINTENANCE };
+enum swap_action { SWAP_BEGIN, SWAP_ABORT, SWAP_COMMIT, SWAP_CLEAN };
+typedef int (*SwapTemplates)(unsigned,enum swap_action);
+enum access_command_type { ACCESS_CREATE, ACCESS_ENROLL, ACCESS_CANCEL, ACCESS_DELETE, ACCESS_PARAMETERS, ACCESS_FACE_PARAMETERS, ACCESS_APP_PARAMETERS, ACCESS_EDIT, ACCESS_GROUP, ACCESS_REMOVE, ACCESS_CARD, ACCESS_PIN, ACCESS_PREPARE_PIN, ACCESS_SAVE_PIN, ACCESS_DATA_QUERY, ACCESS_DATA_APPLY };
+typedef struct {
+    unsigned sequence,epoch;
+    enum data_action action;
+    DataCounts counts;
+    int templates,avatars;
+    enum { DATA_IDLE, DATA_REVIEW, DATA_DONE, DATA_FAILED } state;
+    char message[128];
+} DataReview;
 typedef struct {
     enum access_command_type type;
-    uint16_t local_id,ids[APP_MAX_USERS]; /* Application profile IDs, never SDK UUIDs. */int count;
+    unsigned epoch,pin_ticket;
+    unsigned review_sequence;
+    enum data_action action;
+    enum user_field field;
+    int value,confirmed,replace,remove;
+    int64_t from,until,record_id;
+    AccessGroup group;
+    char secret[33];
+    uint16_t local_id,ids[APP_MAX_USERS]; /* Application profile IDs, never SDK UUIDs. */
+    int count;
     char employee_id[APP_EMPLOYEE_BYTES],name[APP_NAME_BYTES];
     PalmParameters parameters;
     FaceParameters face_parameters;
     AppParameters app_parameters;
     unsigned modality; /* 0 preserves the existing palm command default. */
 } AccessCommand;
-enum access_event { ACCESS_EVENT_NONE, ACCESS_EVENT_CREATED, ACCESS_EVENT_ENROLLED, ACCESS_EVENT_DELETED, ACCESS_EVENT_ERROR };
+enum access_event { ACCESS_EVENT_NONE, ACCESS_EVENT_CREATED, ACCESS_EVENT_ENROLLED, ACCESS_EVENT_DELETED, ACCESS_EVENT_UPDATED, ACCESS_EVENT_DIRECTORY, ACCESS_EVENT_OPEN, ACCESS_EVENT_ERROR };
 typedef struct AccessSnapshot {
-    unsigned revision,event_sequence;
+    unsigned revision,event_sequence,recognition_sequence;
     /* Confirmed recognition only: stable across unrelated UI/config updates. */
     unsigned success_sequence,success_modality,verified_modalities;
     int success_relay_seconds;
@@ -98,6 +119,9 @@ typedef struct AccessSnapshot {
     unsigned app_parameters_sequence;
     int app_parameters_ready,app_parameters_result;
     char app_parameters_message[128];
+    AccessDirectory directory;
+    DataReview review;
+    unsigned event_epoch;
     AppUser users[APP_MAX_USERS];
 } AccessSnapshot;
 #ifdef __cplusplus
@@ -116,6 +140,12 @@ void access_fingerprint_frame(const uint8_t *gray,uint16_t w,uint16_t h,uint64_t
 /* UI thread: bounded queue and copies only. */
 int access_submit(const AccessCommand *command);
 void access_enable_recognition(int enabled);
+unsigned access_context_set(enum access_context ctx);
+/* One entry from the home screen per successful administrator verification. */
+#define ADMIN_WINDOW_MS 30000u
+int access_take_admin(uint64_t now_ms);
+void access_set_clock(time_t (*read_utc)(void));
+void access_set_swap(SwapTemplates fn);
 int access_snapshot(AccessSnapshot *snapshot,unsigned previous_revision);
 /* All state/SQLite/ISP entry points below require one application state lock.
  * Detection and result-consumer threads share that lock; SDK Pose inference

@@ -29,6 +29,9 @@ static ISP_SNS_OBJ_S *sns = &stSnsGc2083_Obj;
 static ISP_SENSOR_EXP_FUNC_S expfn;
 /* Fixed identity in MIPI mode: pipe0 IR, pipe1 RGB, independent of preview selection. */
 static int cameras=2, physical[2]={0,1}, preview_pipe, system_up, vb_up, thread_up;
+/* Keep the newest completed frame. In addition to the queued DMA blocks,
+ * allow one frame per channel to be in use by the application. */
+enum { LIVE_DEPTH=1 };
 static int dvp_selected, parallel_capture, dvp_error;
 static _Atomic uint64_t ir_capture_sequence;
 static pthread_t isp_thread[2];
@@ -57,6 +60,17 @@ static void *run_isp(void *arg)
 	printf("CVI_ISP_Run(%d) returned %#x\n", pipe, rc);
 	return NULL;
 }
+/* Capture thread only. Pipe 1 is always the physical RGB sensor. */
+int media_rgb_lv(int *lv100)
+{
+    if(!lv100 || (dvp_selected && !parallel_capture) || !state[1].isp || physical[1]!=1)return -1;
+    ISP_EXP_INFO_S info={0};
+    if(CVI_ISP_QueryExposureInfo(1,&info) || !info.u32ExpTime ||
+       !(info.fLightValue>=-40.f && info.fLightValue<=40.f))return -1;
+    *lv100=(int)(info.fLightValue*100.f);
+    return 0;
+}
+
 static int ir_exposure_get(IrExposureReading *out)
 {
     if(!out||(dvp_selected&&!parallel_capture)||!state[0].isp||physical[0])return -1;
@@ -118,7 +132,7 @@ int media_system_start(void)
 	VB_CONFIG_S vb = {.u32MaxPoolCnt = 1};
 	vb.astCommPool[0].u32BlkSize = COMMON_GetPicBufferSize(1920, 1080,
 		PIXEL_FORMAT_NV21, DATA_BITWIDTH_8, COMPRESS_MODE_NONE, DEFAULT_ALIGN);
-	vb.astCommPool[0].u32BlkCnt = cameras * 4 + 2;
+	vb.astCommPool[0].u32BlkCnt = cameras * (VI_CHN_0_BUF + LIVE_DEPTH + 1);
 	vb.astCommPool[0].enRemapMode = VB_REMAP_MODE_CACHED;
 	TRY(CVI_VB_SetConfig(&vb));
 	TRY(CVI_VB_Init()); vb_up = 1;
@@ -229,7 +243,7 @@ static int pipeline_start(void)
 	for (int i = 0; i < cameras; ++i) {
 		VI_CHN_ATTR_S channel = {.stSize = {1920,1080}, .enPixelFormat = PIXEL_FORMAT_NV21,
 			.enDynamicRange = DYNAMIC_RANGE_SDR8, .enVideoFormat = VIDEO_FORMAT_LINEAR,
-			.enCompressMode = COMPRESS_MODE_NONE, .u32Depth = 2, .u32BindVbPool = (unsigned int)-1};
+			.enCompressMode = COMPRESS_MODE_NONE, .u32Depth = LIVE_DEPTH, .u32BindVbPool = (unsigned int)-1};
 		TRY(CVI_VI_SetChnAttr(i, 0, &channel));
 	}
 	for (int i = 0; i < cameras; ++i) {
@@ -277,6 +291,14 @@ int media_camera_start_mode(enum camera_source source,int all)
     preview_pipe=source==CAMERA_IR?0:1;
     int rc=pipeline_start();
     if(rc||!all)return rc;
+    if(!media_camera_probe_dvp()&&source==CAMERA_DVP){dvp_selected=1;preview_pipe=2;}
+    return 0;
+}
+
+int media_camera_probe_dvp(void)
+{
+    if(parallel_capture)return 0;
+    if(!state[0].channel||!state[1].channel||dvp_error==-2)return dvp_error;
     /* Only pipe2 is optional. An I2C response alone does not prove that
      * PCLK/sync/data are present. Never disable the shared GC2083 clock. */
     dvp_error=gc0328_start_parallel();
@@ -292,10 +314,9 @@ int media_camera_start_mode(enum camera_source source,int all)
         fprintf(stderr,"DVP offline rc=%d; keeping RGB and IR\n",dvp_error);
     } else {
         parallel_capture=1;
-        if(source==CAMERA_DVP){dvp_selected=1;preview_pipe=2;}
         puts("DVP online pipe=2 first frame verified");
     }
-    return 0;
+    return dvp_error;
 }
 int media_camera_dvp_status(void) { return parallel_capture?0:dvp_error; }
 int media_camera_start(enum camera_source source) { return media_camera_start_mode(source,0); }

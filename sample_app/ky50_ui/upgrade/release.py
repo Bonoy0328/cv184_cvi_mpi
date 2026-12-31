@@ -35,10 +35,17 @@ AUDIO = UI.parent/'ky50_audio/build/module'
 RUNTIME = {
     'system/ky50-ui/run.sh': (UI/'run.sh', b'/sys/module/ky50_ai/version'),
     'system/ky50-ui/ky50_io.ko': (UI/'kernel/ky50_io.ko', b'version=2.0\0'),
+    'system/ky50-ui/ky50_lights.ko': (UI/'kernel/ky50_lights.ko', b'version=2.1\0'),
+    'system/ky50-ui/ky50_cards.ko': (UI/'kernel/ky50_cards.ko', b'version=2.0\0'),
     'system/ky50-ui/spk/ky50_ai.ko': (AUDIO/'ky50_ai.ko', b'version=1.1\0'),
-    'system/ky50-ui/spk/ky50_ao.ko': (AUDIO/'ky50_ao.ko', b'version=2.1\0'),
+    'system/ky50-ui/spk/ky50_ao.ko': (AUDIO/'ky50_ao.ko', b'version=2.2\0'),
+    'system/ky50-ui/spk/ky50_play': (AUDIO.parent/'ky50_play', b'--dnvqe\0'),
+    'system/ky50-ui/spk/long.wav': (UI/'assets/spk/long.wav', b'WAVEfmt '),
     'system/ko/cv184x_vi.ko': (SDK/'osdrv/interdrv/vi/cv184x_vi.ko', b'WDMA3 stalled: masked repeated frame_err'),
 }
+for clip in (UI/'assets/spk/tracks.def').read_text().splitlines():
+    name = re.fullmatch(r'SPK_CLIP\("((?:ch|en)_\d{3}\.wav)", "[A-Z]{2} \d{3}"\)', clip)[1]
+    RUNTIME['system/ky50-ui/spk/'+name] = (UI/'assets/spk'/name, b'WAVEfmt ')
 
 
 def run(*args, **kw):
@@ -186,13 +193,22 @@ def make_root(work,root,version,rec):
     install_online(work,root)
     compile_arm(work,root,'agent',app/'ky50_update')
     run('mksquashfs',root,d/'root.sqsh','-comp','xz','-b','131072','-noappend',
+        '-action-file',UI/'tools/pva.squashfs-actions',
         '-all-root','-no-progress','-processors','4',stdout=sp.DEVNULL)
     (d/'ubi.cfg').write_text('[rootfs]\nmode=ubi\nimage=root.sqsh\nvol_id=0\n'
                              'vol_type=dynamic\nvol_name=ROOTFS\nvol_flags=autoresize\n')
     run(TOOLS/'spinand_tool/ubinize','-p',PEB,'-m','2048','-o','rootfs.spinand','ubi.cfg',cwd=d)
     ubi=(d/'rootfs.spinand').read_bytes()
-    check(squash(ubi).startswith((d/'root.sqsh').read_bytes()),'UBI readback')
+    image=squash(ubi)
+    check(image.startswith((d/'root.sqsh').read_bytes()),'UBI readback')
     run('unsquashfs','-d',d/'verify',d/'root.sqsh',stdout=sp.DEVNULL)
+    # These multi-block packs must be contiguous in the raw SquashFS image.
+    # Extraction alone would also pass if an action silently matched no files.
+    for name in ('pva.model','pva_face.model','pva_fingerprint.model'):
+        path=Path('system/ky50-ui/pva')/name
+        model=(root/path).read_bytes()
+        check(model and model in image,'Expected uncompressed model: '+name)
+        check((d/'verify'/path).read_bytes()==model,'Model readback: '+name)
     for file in ('etc/ky50-version','etc/shadow','etc/inittab','sbin/ky50-unmount','system/ky50-ui/ky50_ram_init',
                  'system/ky50-ui/ky50_update','system/ky50-ui/ky50_ui',*RUNTIME):
         check((d/'verify'/file).read_bytes()==(root/file).read_bytes(),file)
@@ -303,7 +319,13 @@ def factory(work,base,version,rec,ubi,dest):
     if v2:
         notes=notes.replace('菜单 → U盘功能','管理 → U 盘工具 → 固件升级')
         notes=notes.replace('菜单 → 高级设置 → 工厂测试','管理 → 系统设置 → 硬件自检')
-        notes+='\n晴屿 V2-01，开机后进入实时预览，首页空闲 60 秒进入待机。\n'
+        notes+=('\n晴屿 V2-01。开机时相机与算法并行启动，算法和人员库初始化结束后进入首页。\n'
+                '等待期间进度条持续明暗变化。未授权时可在首页申请授权。默认空闲 60 秒进入时钟页。\n'
+                'J7 指纹头 GC0328 的 PCLK 驱动为 10 mA。可在「管理 → 系统设置 → 硬件自检」切换 DVP 检查画面。\n')
+        notes+=('管理 → 系统设置 → 硬件自检 → SPK测试。可选默认音频、13 段中文和 5 段英文。建议从 2 档试听。\n'
+                'DnVQE 默认开启，点击开关可对照。开启时高级页的加强压缩降低内置压缩阈值。\n'
+                '基本页可调滤波器、截止频率、增益与限峰，右上角「高级音效设置」可调五段均衡和动态压缩。\n'
+                '两页共用当前测试音频。播放参数保存后也用于 TTS、识别播报和 MIC 回放。\n')
     if sip:
         menu='管理 → 通信设置' if v2 else '菜单 → 通讯设置'
         notes+=('\n可视对讲（仅用于可信局域网）\n'
@@ -370,7 +392,7 @@ def main():
             print('WARNING: retaining the root password from the base image')
         run(ARM+'strip','-o',root/'system/ky50-ui/ky50_ui',UI/'ky50_ui')
         for target,(src,marker) in RUNTIME.items():
-            check(marker in src.read_bytes(),'Missing driver update, rebuild '+str(src))
+            check(marker in src.read_bytes(),'Missing runtime update, rebuild '+str(src))
             shutil.copyfile(src,root/target)
         (root/'system/ky50-ui/run.sh').chmod(0o755)
         if args.first or args.factory_only:

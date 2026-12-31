@@ -76,7 +76,9 @@ int camera_display_start(void)
 	return start_panel(PANEL_COLD);
 }
 
-int camera_display_begin(void)
+/* Acquiring a VB does not touch its pixels. Full-screen clients can check
+ * scanout ownership before mapping it, then overwrite every visible pixel. */
+static int camera_display_acquire(void)
 {
 	output_block = CVI_VB_GetBlock(video_pool, OUT_SIZE);
 	if (output_block == VB_INVALID_HANDLE) return -1;
@@ -88,8 +90,25 @@ int camera_display_begin(void)
 		.enPixelFormat = PIXEL_FORMAT_RGB_888, .enVideoFormat = VIDEO_FORMAT_LINEAR,
 		.enCompressMode = COMPRESS_MODE_NONE, .enDynamicRange = DYNAMIC_RANGE_SDR8,
 		.enColorGamut = COLOR_GAMUT_BT601};
+	return 0;
+}
+
+static int camera_display_map(void)
+{
 	canvas = CVI_SYS_MmapCache(output.stVFrame.u64PhyAddr[0], OUT_SIZE);
-	if (!canvas || canvas == MAP_FAILED) { canvas = NULL; return -1; }
+	if (!canvas || canvas == MAP_FAILED) {
+		canvas = NULL;
+		CVI_VB_ReleaseBlock(output_block);
+		output_block = VB_INVALID_HANDLE;
+		return -1;
+	}
+	return 0;
+}
+
+int camera_display_begin(void)
+{
+	/* The sensor demo and diagnostics paint only parts of the canvas. */
+	if (camera_display_acquire() || camera_display_map()) return -1;
 	memset(canvas, 0, OUT_SIZE);
 	return 0;
 }

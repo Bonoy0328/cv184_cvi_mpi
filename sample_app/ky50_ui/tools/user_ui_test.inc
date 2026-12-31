@@ -156,9 +156,9 @@ static void business_check(const char *images)
     tap(110,800);tap(90,395);tap(350,795);assert(ui_current_page()==UI_USER_NAME);tap_name_key("确认");assert(ui_current_page()==UI_USER_TYPES);
     tap(240,455);assert(ui_current_page()==UI_PALM_ENROLL);tap(50,100);step();assert(ui_current_page()==UI_USER_TYPES);
     tap(50,100);tap(350,800);assert(ui_current_page()==UI_USERS_MANAGE);save(images,"users-manage");
-    tap(420,225);tap(420,333);save(images,"users-selected");tap(110,800);step();
+    tap(420,225);tap(420,333);save(images,"users-selected");tap(110,800);step();assert(ui_current_page()==UI_CONFIRM);tap(350,790);step();
     AccessSnapshot s;access_snapshot(&s,0);assert(s.count==0&&!ui_templates[0]&&!ui_templates[1]&&!ui_faces[0]);save(images,"users-deleted");
-    tap(350,800);assert(ui_current_page()==UI_USERS);
+    assert(ui_current_page()==UI_USERS);
     for(int i=0;i<12;i++) {
         AccessCommand c={.type=ACCESS_CREATE};snprintf(c.employee_id,sizeof(c.employee_id),"%d",10000+i);
         assert(!access_submit(&c));access_poll(business_time+=100);

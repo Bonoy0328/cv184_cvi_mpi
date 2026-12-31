@@ -1,5 +1,6 @@
 #include "ky50_features.h"
 #include "ui.h"
+#include "settings.h"
 #if KY50_UI_VERSION == 2
 #include "ui_v2/screens.h"
 #endif
@@ -32,7 +33,7 @@ static time_t last_clock;
 static lv_display_t *display;
 static lv_indev_t *pointer;
 static uint32_t *framebuffer, *drawbuf;
-static lv_obj_t *root, *link_label, *clock_label, *camera_label, *input_label, *toast, *touch_label;
+static lv_obj_t *root, *link_label, *clock_label, *camera_label, *toast, *touch_label;
 static lv_timer_t *toast_timer;
 static lv_obj_t *factory_label, *source_label, *calibration_label, *calibration_progress;
 static char calibration_text[192];
@@ -58,8 +59,43 @@ static unsigned screen_color;
 static const uint32_t test_colors[]={0xff0000,0x00ff00,0x0000ff,0xffffff,0x000000,0x808080};
 static enum ui_page page;
 static unsigned generation;
+static DisplayLight light=DISPLAY_LIGHT_DEFAULTS;
+static const char *light_dir;
+static int sleeping,lcd_level=255;
+static int (*set_lcd)(int),(*set_white)(int);
+
+void ui_light_init(const char *dir,int (*backlight)(int),int (*white)(int))
+{
+    light_dir=dir;set_lcd=backlight;set_white=white;sleeping=0;lcd_level=255;
+    if(light_load(dir,&light))fprintf(stderr,"LIGHT invalid configuration, using defaults\n");
+    printf("LIGHT config return=%d saver=%d sleep_min=%d lcd=%d auto=%d white=%d sensitivity=%d\n",
+           light.back_s,light.saver_s,light.sleep_min,light.lcd,light.automatic,light.white,light.sensitivity);
+}
+const DisplayLight *ui_light_config(void){return &light;}
+int ui_light_asleep(void){return sleeping;}
+int ui_light_preview(int level)
+{
+    if(level==lcd_level)return 0;
+    if(set_lcd && set_lcd(level)){
+        lcd_level=255;
+        fprintf(stderr,"LIGHT cannot apply level %d, using full backlight\n",level);
+        return -1;
+    }
+    lcd_level=level;
+    return 0;
+}
+int ui_light_commit(const DisplayLight *s)
+{
+    if(!light_valid(s)||!light_dir)return -1;
+    if(s->lcd!=light.lcd && ui_light_preview(s->lcd))return -1;
+    if(light_save(light_dir,s)){
+        ui_light_preview(light.lcd);
+        return -1;
+    }
+    light=*s;
+    return 0;
+}
 static int px,py,pressed,link_state=-2,camera_state=-1;
-static char input[33];
 static const char *names[]={"用户管理","数据管理","信息查询","U盘功能","门禁设置","考勤设置","通讯设置","高级设置"};
 static const lv_image_dsc_t *const icons[]={
     &art_tile_users,&art_tile_data,&art_tile_query,&art_tile_usb,
@@ -319,7 +355,7 @@ static void show_license(void)
     lv_obj_set_state(license_button,LV_STATE_DISABLED,verified||license_status==LICENSE_REQUESTING);
     const char *caption="请求设备授权";
     switch(license_status) {
-    case LICENSE_NO_ETH: caption="请连接以太网后重试";break;
+    case LICENSE_NO_NETWORK: caption="请连接网线或 Wi-Fi 后重试";break;
     case LICENSE_REQUESTING: caption="正在申请授权";break;
     case LICENSE_FAILED: caption="授权失败，点击重试";break;
     case LICENSE_TIMEOUT: caption="授权超时，点击重试";break;
@@ -711,69 +747,401 @@ static void wifi_page(void)
     wifi.caption=theme_text(wifi.repeat,"连续探测",0,21,206,&ky50_font_24,TEXT);
 }
 
-/* Only the UI thread touches these controls. Keep the selected level in RAM. */
-static int speaker_level=4;
-static enum speaker_state speaker_state;
-static lv_obj_t *speaker_keys[8], *speaker_bars[8], *speaker_value;
-static lv_obj_t *speaker_play, *speaker_caption, *speaker_status;
+/* The UI thread owns both the live settings and the player launch. The eight
+ * output levels remain independent of the shared EQ, gain and limiter. */
+enum { SPK_FILTER_OFF=9, SPK_FILTER_ON, SPK_DEFAULTS, SPK_ADVANCED, SPK_DN, SPK_SELECT, SPK_STRESS,
+       SPK_EQ_OFF, SPK_EQ_ON, SPK_COMP_OFF, SPK_COMP_ON, SPK_PRESET,
+       SPK_BAND, SPK_STEP=SPK_BAND+PLAY_BANDS };
+enum { SPK_LOW, SPK_HIGH, SPK_GAIN, SPK_PEAK, SPK_CENTER, SPK_DB, SPK_Q, SPK_ROWS };
+enum { SPK_BASIC_PAGE, SPK_FX_PAGE, SPK_TRACK_PAGE };
+static const struct { const char *path,*name; } speaker_tracks[]={
+    {"./spk/long.wav","默认"},
+#define SPK_CLIP(file,label) {"./spk/" file,label},
+#include "assets/spk/tracks.def"
+#undef SPK_CLIP
+};
+enum { SPK_TRACKS=sizeof(speaker_tracks)/sizeof(*speaker_tracks) };
+_Static_assert(SPK_TRACKS==19,"Check track grid when changing the prompt set");
+static struct {
+    struct playback_settings cfg;
+    const char *dir;
+    uint64_t save_at;
+    int level,save_error,saved,advanced,band,track;
+    unsigned stress_round;  /* zero outside a test; keep the manual selection intact */
+    int stress_track;
+    enum speaker_state state;
+    lv_obj_t *level_key[8], *filter[2], *slider[SPK_ROWS], *value[SPK_ROWS], *step[2*SPK_ROWS];
+    lv_obj_t *label[SPK_ROWS];
+    lv_obj_t *reset,*stress,*play,*caption,*status,*source,*dn,*dn_label;
+    lv_obj_t *more,*fx_switch[4],*band_key[PLAY_BANDS],*hz[PLAY_BANDS],*db[PLAY_BANDS];
+} spk={.cfg=PLAYBACK_DEFAULTS,.level=4};
+static struct {
+    const char *name;
+    int *value,min,max,step;
+} spk_row[SPK_ROWS]={
+    [SPK_LOW]={"低频截止",&spk.cfg.low_hz,PLAY_LOW_MIN,PLAY_LOW_MAX,PLAY_LOW_STEP},
+    [SPK_HIGH]={"高频截止",&spk.cfg.high_hz,PLAY_HIGH_MIN,PLAY_HIGH_MAX,PLAY_HIGH_STEP},
+    [SPK_GAIN]={"软件增益",&spk.cfg.gain_percent,1,PLAY_GAIN_MAX,1},
+    [SPK_PEAK]={"限峰",&spk.cfg.peak_percent,1,PLAY_PEAK_MAX,1},
+    [SPK_CENTER]={"中心频率",NULL,PLAY_HZ_MIN,PLAY_HZ_MAX,PLAY_HZ_STEP},
+    [SPK_DB]={"频段增益",NULL,-PLAY_DB_MAX,PLAY_DB_MAX,1},
+    [SPK_Q]={"Q 值",NULL,PLAY_Q_MIN,PLAY_Q_MAX,1}
+};
 
-int ui_speaker_level(void) { return speaker_level; }
+static void speaker_band(int i)
+{
+    spk.band=i;
+    struct playback_band *b=&spk.cfg.fx.band[i];
+    spk_row[SPK_CENTER].value=&b->hz;
+    spk_row[SPK_DB].value=&b->db;
+    spk_row[SPK_Q].value=&b->q10;
+}
+
+static void speaker_band_text(int i)
+{
+    const struct playback_band *b=&spk.cfg.fx.band[i];
+    lv_label_set_text_fmt(spk.hz[i],"%d",b->hz);
+    lv_label_set_text_fmt(spk.db[i],b->db>0?"+%d dB":"%d dB",b->db);
+}
+
+int ui_speaker_level(void) { return spk.level; }
+static int speaker_index(void) { return spk.stress_round?spk.stress_track:spk.track; }
+const char *ui_speaker_track(void) { return speaker_tracks[speaker_index()].path; }
+const struct playback_settings *ui_speaker_settings(void) { return &spk.cfg; }
+
+void ui_speaker_init(const char *dir)
+{
+    spk.dir=dir;
+    spk.saved=spk.save_error=0;
+    spk.save_at=0;
+    if(playback_load(dir,&spk.cfg))fprintf(stderr,"SPK invalid settings, using defaults\n");
+    char fx[PLAY_FX_BYTES];
+    playback_fx_format(fx,&spk.cfg.fx);
+    printf("SPK init filter=%d gain=%d peak=%d low=%d high=%d fx=%s dnvqe=%d\n",spk.cfg.filter,
+           spk.cfg.gain_percent,spk.cfg.peak_percent,spk.cfg.low_hz,spk.cfg.high_hz,fx,spk.cfg.dnvqe);
+}
+
+static void speaker_status(void)
+{
+    if(spk.advanced==SPK_BASIC_PAGE)
+        lv_label_set_text_fmt(lv_obj_get_child(spk.source,0),"音频  %s  >",speaker_tracks[speaker_index()].name);
+    if(spk.stress_round) {
+        lv_label_set_text_fmt(spk.status,"第 %u 轮    正在播放  %d / %d",
+                              spk.stress_round,spk.stress_track+1,SPK_TRACKS);
+        lv_obj_set_style_text_color(spk.status,lv_color_hex(ACCENT),0);
+        return;
+    }
+    int failed=spk.save_error || spk.state==SPK_FAILED;
+    lv_label_set_text(spk.status,spk.save_error?"设置保存失败，仅本次有效":
+        spk.state==SPK_FAILED?"播放失败，请重试":spk.state==SPK_PLAYING?"正在播放":
+        spk.state==SPK_DONE?"播放完成":spk.save_at?"正在保存设置":
+        spk.saved?"设置已保存":"调整后自动保存");
+    lv_obj_set_style_text_color(spk.status,lv_color_hex(failed?ERROR_FG:
+        spk.state==SPK_DONE||spk.saved?ONLINE:MUTED),0);
+}
+
+/* Coalesce slider changes, but flush on Play, navigation and shutdown. */
+static void speaker_flush(void)
+{
+    if(!spk.save_at)return;
+    spk.save_at=0;
+    spk.save_error=spk.dir && playback_save(spk.dir,&spk.cfg);
+    spk.saved=!spk.save_error;
+    if(spk.save_error)fprintf(stderr,"SPK save failed\n");
+    if(page==UI_SPEAKER)speaker_status();
+}
+
+static int speaker_locked(int i)
+{
+    return spk.state==SPK_PLAYING || (!spk.cfg.filter && (i==SPK_LOW||i==SPK_HIGH)) ||
+           (i>=SPK_CENTER&&!spk.cfg.fx.eq);
+}
+
+static void speaker_value(int i)
+{
+    int v=*spk_row[i].value, locked=speaker_locked(i);
+    lv_slider_set_value(spk.slider[i],v/spk_row[i].step,LV_ANIM_OFF);
+    if(i==SPK_HIGH)lv_label_set_text_fmt(spk.value[i],"%d.%d kHz",v/1000,v%1000/100);
+    else if(i==SPK_DB)lv_label_set_text_fmt(spk.value[i],v>0?"+%d dB":"%d dB",v);
+    else if(i==SPK_Q)lv_label_set_text_fmt(spk.value[i],"%d.%d",v/10,v%10);
+    else lv_label_set_text_fmt(spk.value[i],i==SPK_LOW||i==SPK_CENTER?"%d Hz":"%d%%",v);
+    if(i==SPK_CENTER||i==SPK_DB)speaker_band_text(spk.band);
+    lv_obj_set_style_text_color(spk.label[i],lv_color_hex(locked?MUTED:TEXT),0);
+    lv_obj_set_style_text_color(spk.value[i],lv_color_hex(locked?MUTED:ACCENT),0);
+    lv_obj_set_state(spk.slider[i],LV_STATE_DISABLED,locked);
+    lv_obj_set_state(spk.step[2*i],LV_STATE_DISABLED,locked||v<=spk_row[i].min);
+    lv_obj_set_state(spk.step[2*i+1],LV_STATE_DISABLED,locked||v>=spk_row[i].max);
+}
 
 void ui_speaker_state(enum speaker_state state)
 {
-    speaker_state=state;
-    if(page!=UI_SPEAKER)return;
-    int busy=state==SPK_PLAYING;
-    lv_label_set_text_fmt(speaker_value,"%d / 8",speaker_level);
-    for(int i=0;i<8;i++) {
-        int selected=i+1==speaker_level;
-        theme_choice(speaker_keys[i],selected);
-        lv_obj_set_style_bg_color(speaker_bars[i],lv_color_hex(i<speaker_level?ACCENT:LINE),0);
-        lv_obj_set_state(speaker_keys[i],LV_STATE_DISABLED,busy);
+    /* Only a successful player exit advances the test. Dispatch on the next
+     * UI tick so Stop and navigation can still cancel the queued track. */
+    if(state==SPK_DONE && spk.stress_round && page==UI_SPEAKER &&
+       spk.advanced==SPK_BASIC_PAGE && !pending_action) {
+        if(++spk.stress_track==SPK_TRACKS) {
+            spk.stress_track=0;
+            spk.stress_round++;
+        }
+        pending_action=UI_ACTION_SPEAKER;
+        speaker_status();
+        return;
     }
-    lv_obj_set_state(speaker_play,LV_STATE_DISABLED,busy);
-    lv_label_set_text(speaker_caption,busy?"播放中":"播放");
-    lv_label_set_text(speaker_status,state==SPK_FAILED?"播放失败，请重试":
-        state==SPK_DONE?"播放完成":busy?"正在播放，返回可停止":"请选择音量");
-    lv_obj_set_style_text_color(speaker_status,lv_color_hex(
-        state==SPK_FAILED?ERROR_FG:state==SPK_DONE?ONLINE:MUTED),0);
+    int test_failed=state==SPK_FAILED && spk.stress_round;
+    if(state!=SPK_PLAYING)spk.stress_round=0;
+    spk.state=state;
+    if(page!=UI_SPEAKER || spk.advanced==SPK_TRACK_PAGE)return;
+    int busy=state==SPK_PLAYING;
+    if(spk.advanced) {
+        for(int i=0;i<4;i++) {
+            theme_choice(spk.fx_switch[i],i%2==(i<2?spk.cfg.fx.eq:spk.cfg.fx.compress));
+            lv_obj_set_state(spk.fx_switch[i],LV_STATE_DISABLED,busy);
+        }
+        for(int i=0;i<PLAY_BANDS;i++) {
+            speaker_band_text(i);
+            theme_choice(spk.band_key[i],spk.band==i);
+            lv_obj_set_state(spk.band_key[i],LV_STATE_DISABLED,busy||!spk.cfg.fx.eq);
+        }
+        for(int i=SPK_CENTER;i<SPK_ROWS;i++)speaker_value(i);
+    } else {
+        lv_obj_t *label=lv_obj_get_child(spk.stress,0);
+        lv_color_t color=lv_color_hex(spk.stress_round?ERROR_FG:ACCENT);
+        lv_label_set_text(label,spk.stress_round?"停止测试":"压力测试");
+        lv_obj_set_style_text_color(label,color,0);
+        lv_obj_set_style_border_color(spk.stress,color,0);
+        lv_obj_set_state(spk.stress,LV_STATE_DISABLED,busy&&!spk.stress_round);
+        lv_obj_set_state(spk.play,LV_STATE_DISABLED,spk.stress_round!=0);
+        lv_obj_set_state(spk.source,LV_STATE_DISABLED,busy);
+        lv_obj_set_state(spk.dn,LV_STATE_DISABLED,busy);
+        lv_label_set_text(spk.dn_label,spk.cfg.dnvqe?"DnVQE  开":"DnVQE  关");
+        theme_choice(spk.dn,spk.cfg.dnvqe);
+        theme_choice(spk.more,spk.cfg.fx.eq||spk.cfg.fx.compress);
+        lv_obj_set_state(spk.more,LV_STATE_DISABLED,busy);
+        for(int i=0;i<8;i++) {
+            theme_choice(spk.level_key[i],i+1==spk.level);
+            lv_obj_set_state(spk.level_key[i],LV_STATE_DISABLED,busy);
+        }
+        for(int i=0;i<2;i++) {
+            theme_choice(spk.filter[i],i==spk.cfg.filter);
+            lv_obj_set_state(spk.filter[i],LV_STATE_DISABLED,busy);
+        }
+        for(int i=0;i<SPK_CENTER;i++)speaker_value(i);
+    }
+    lv_obj_set_state(spk.reset,LV_STATE_DISABLED,busy);
+    if(spk.advanced&&!busy)lv_label_set_text_fmt(spk.caption,"播放  %d 档",spk.level);
+    else lv_label_set_text(spk.caption,busy&&!spk.stress_round?"停止":"播放");
+    speaker_status();
+    if(test_failed)lv_label_set_text_fmt(spk.status,"播放失败  %s",speaker_tracks[spk.stress_track].name);
+}
+
+static void speaker_changed(void)
+{
+    spk.state=SPK_IDLE;
+    spk.saved=spk.save_error=0;
+    spk.save_at=ui_monotonic_ms()+650;
+    speaker_status();
+}
+
+static void speaker_slide(lv_event_t *e)
+{
+    if(spk.state==SPK_PLAYING || pending_action)return;
+    int i=(int)(intptr_t)lv_event_get_user_data(e);
+    if(speaker_locked(i))return;
+    *spk_row[i].value=lv_slider_get_value(spk.slider[i])*spk_row[i].step;
+    speaker_changed();
+    speaker_value(i);
 }
 
 static void speaker_action(lv_event_t *e)
 {
-    int level=(int)(intptr_t)lv_event_get_user_data(e);
-    if(speaker_state==SPK_PLAYING || pending_action)return;
-    if(level>=1 && level<=8) {
-        speaker_level=level;
-        ui_speaker_state(SPK_IDLE);
-    } else if(level==0) {
+    int id=(int)(intptr_t)lv_event_get_user_data(e);
+    if(spk.state==SPK_PLAYING) {
+        if(id!=(spk.stress_round?SPK_STRESS:0))return;
+        spk.stress_round=0;
+        if(pending_action==UI_ACTION_SPEAKER) {
+            pending_action=UI_ACTION_NONE;
+            ui_speaker_state(SPK_IDLE);
+        } else if(!pending_action)pending_action=UI_ACTION_SPEAKER_STOP;
+        return;
+    }
+    if(pending_action)return;
+    if(!id || id==SPK_STRESS) {
+        speaker_flush();
+        if(id==SPK_STRESS) {
+            spk.stress_round=1;
+            spk.stress_track=0;
+        }
         pending_action=UI_ACTION_SPEAKER;
         ui_speaker_state(SPK_PLAYING);
+        return;
     }
+    if(id==SPK_ADVANCED){ui_show(UI_SPEAKER,SPK_FX_PAGE);return;}
+    if(id==SPK_SELECT){ui_show(UI_SPEAKER,SPK_TRACK_PAGE);return;}
+    if(id>=SPK_BAND && id<SPK_STEP)speaker_band(id-SPK_BAND);
+    else if(id>=1 && id<=8)spk.level=id;
+    else {
+        if(id==SPK_DN)spk.cfg.dnvqe=!spk.cfg.dnvqe;
+        else if(id==SPK_DEFAULTS)spk.cfg=(struct playback_settings)PLAYBACK_DEFAULTS;
+        else if(id==SPK_PRESET) {
+            const struct playback_band preset[]=SPEECH_BANDS;
+            memcpy(spk.cfg.fx.band,preset,sizeof(preset));
+            spk.cfg.fx.eq=1;
+            speaker_band(0);
+        } else if(id==SPK_EQ_ON||id==SPK_EQ_OFF)spk.cfg.fx.eq=id==SPK_EQ_ON;
+        else if(id==SPK_COMP_ON||id==SPK_COMP_OFF)spk.cfg.fx.compress=id==SPK_COMP_ON;
+        else if(id==SPK_FILTER_ON || id==SPK_FILTER_OFF) {
+            if(spk.cfg.filter==id-SPK_FILTER_OFF)return;
+            spk.cfg.filter=id-SPK_FILTER_OFF;
+        } else {
+            int k=id-SPK_STEP,i=k/2;
+            if(k<0||i>=SPK_ROWS||speaker_locked(i))return;
+            int next=*spk_row[i].value+(k%2?1:-1)*spk_row[i].step;
+            if(next<spk_row[i].min || next>spk_row[i].max)return;
+            *spk_row[i].value=next;
+            speaker_changed();
+            speaker_value(i);
+            return;
+        }
+        speaker_changed();
+    }
+    ui_speaker_state(SPK_IDLE);
 }
 
-static void speaker_page(void)
+static lv_obj_t *speaker_button(lv_obj_t *p,int x,int y,int w,int h,const char *text,int id)
 {
-    /* The design kit's title subset lacks 播 and 放. */
-    heading("",UI_FACTORY);
-    theme_subtitle(root,"播放设置");
-    lv_obj_t *card=theme_box(root,24,178,432,170,LIST,255,20);
-    theme_icon(card,&art_speaker,40,45,ACCENT);
-    theme_text(card,"音量",62,28,56,&ky50_font_24,TEXT);
-    speaker_value=theme_text(card,"",294,28,120,&ky50_font_24,ACCENT);
-    for(int i=0;i<8;i++) {
-        speaker_bars[i]=theme_box(card,24+i*49,128-i*6,41,12+i*6,LINE,255,5);
-        speaker_keys[i]=theme_button(root,24+(i%4)*111,380+(i/4)*105,99,90,speaker_action,i+1);
-        char digit[2]={(char)('1'+i),0};
-        theme_text(speaker_keys[i],digit,0,(90-art_number.line_height)/2,97,&art_number,TEXT);
-    }
-    speaker_status=theme_text(root,"",24,620,432,&ky50_font_20,MUTED);
-    speaker_play=theme_button(root,24,688,432,92,speaker_action,0);
-    theme_primary(speaker_play);
-    speaker_caption=theme_text(speaker_play,"",0,28,430,&ky50_font_24,TEXT);
-    ui_speaker_state(speaker_state==SPK_PLAYING?SPK_PLAYING:SPK_IDLE);
+    lv_obj_t *b=theme_button(p,x,y,w,h,speaker_action,id);
+    theme_text(b,text,0,(h-ky50_font_24.line_height)/2-1,w-2,&ky50_font_24,TEXT);
+    return b;
 }
 
+static void speaker_select(lv_event_t *e)
+{
+    int i=(int)(intptr_t)lv_event_get_user_data(e);
+    if(pending_action || spk.state==SPK_PLAYING || (unsigned)i>=SPK_TRACKS)return;
+    spk.track=i;
+    ui_show(UI_SPEAKER,SPK_BASIC_PAGE);
+}
+
+static void speaker_tracks_page(int y)
+{
+    theme_subtitle(root,"选择播放音频");
+    lv_obj_t *b=theme_button(root,24,y,432,60,speaker_select,0);
+    theme_text(b,"默认音频  text2audio.wav",0,13,430,&ky50_font_24,TEXT);
+    theme_choice(b,!spk.track);
+    for(int lang=0;lang<2;lang++) {
+        int top=y+76+lang*399;
+        lv_obj_t *title=theme_text(root,lang?"英文":"中文",26,top,220,&ky50_font_24,TEXT);
+        lv_obj_set_style_text_align(title,LV_TEXT_ALIGN_LEFT,0);
+        int first=lang?14:1,end=lang?SPK_TRACKS:14;
+        for(int i=first;i<end;i++) {
+            int j=i-first;
+            b=theme_button(root,24+147*(j%3),top+41+70*(j/3),138,60,speaker_select,i);
+            theme_text(b,speaker_tracks[i].name,0,13,136,&ky50_font_24,TEXT);
+            theme_choice(b,spk.track==i);
+        }
+    }
+}
+
+static void speaker_adjust(lv_obj_t *card,int y,int i)
+{
+    spk.label[i]=theme_text(card,spk_row[i].name,22,y,200,&ky50_font_24,TEXT);
+    lv_obj_set_style_text_align(spk.label[i],LV_TEXT_ALIGN_LEFT,0);
+    spk.value[i]=theme_text(card,"",282,y,128,&ky50_font_24,ACCENT);
+    lv_obj_set_style_text_align(spk.value[i],LV_TEXT_ALIGN_RIGHT,0);
+    for(int j=0;j<2;j++) {
+        int k=2*i+j;
+        spk.step[k]=speaker_button(card,18+j*338,y+35,58,50,j?"+":"-",SPK_STEP+k);
+        lv_obj_add_event_cb(spk.step[k],speaker_action,LV_EVENT_LONG_PRESSED_REPEAT,(void *)(intptr_t)(SPK_STEP+k));
+    }
+    lv_obj_t *slider=spk.slider[i]=lv_slider_create(card);
+    lv_obj_remove_style_all(slider);
+    lv_obj_set_pos(slider,103,y+55);
+    lv_obj_set_size(slider,226,10);
+    lv_obj_set_ext_click_area(slider,21);
+    lv_slider_set_range(slider,spk_row[i].min/spk_row[i].step,spk_row[i].max/spk_row[i].step);
+    lv_obj_set_style_anim_duration(slider,0,0);
+    lv_obj_set_style_opa(slider,140,LV_STATE_DISABLED);
+    const lv_part_t parts[]={LV_PART_MAIN,LV_PART_INDICATOR,LV_PART_KNOB};
+    for(int j=0;j<3;j++) {
+        lv_obj_set_style_radius(slider,LV_RADIUS_CIRCLE,parts[j]);
+        lv_obj_set_style_bg_color(slider,lv_color_hex(j?PRIMARY:LINE),parts[j]);
+        lv_obj_set_style_bg_opa(slider,255,parts[j]);
+    }
+    lv_obj_set_style_pad_all(slider,9,LV_PART_KNOB);
+    lv_obj_add_event_cb(slider,speaker_slide,LV_EVENT_VALUE_CHANGED,(void *)(intptr_t)i);
+}
+
+static void speaker_basic(int y)
+{
+    theme_icon(root,&art_speaker,44,y+17,ACCENT);
+    lv_obj_t *title=theme_text(root,"播放音量",72,y,200,&ky50_font_24,TEXT);
+    lv_obj_set_style_text_align(title,LV_TEXT_ALIGN_LEFT,0);
+    spk.more=speaker_button(root,270,y-3,186,44,"高级音效设置",SPK_ADVANCED);
+    for(int i=0;i<8;i++) {
+        char digit[]={(char)('1'+i),0};
+        spk.level_key[i]=speaker_button(root,24+i*55,y+48,47,50,digit,i+1);
+    }
+    spk.source=speaker_button(root,24,y+107,244,48,"",SPK_SELECT);
+    spk.dn=theme_button(root,278,y+107,178,48,speaker_action,SPK_DN);
+    spk.dn_label=theme_text(spk.dn,"",0,(48-ky50_font_24.line_height)/2-1,176,&ky50_font_24,TEXT);
+    lv_obj_t *card=theme_box(root,24,y+164,432,425,CARD,255,20);
+    lv_obj_t *t=theme_text(card,"播放滤波器",22,13,166,&ky50_font_24,TEXT);
+    lv_obj_set_style_text_align(t,LV_TEXT_ALIGN_LEFT,0);
+    spk.filter[0]=speaker_button(card,222,6,92,46,"关",SPK_FILTER_OFF);
+    spk.filter[1]=speaker_button(card,322,6,92,46,"开",SPK_FILTER_ON);
+    for(int i=0;i<SPK_CENTER;i++) {
+        theme_box(card,22,57+90*i,388,1,LINE,255,0);
+        speaker_adjust(card,60+90*i,i);
+    }
+}
+
+static void speaker_advanced(int y)
+{
+    speaker_band(spk.band);
+    lv_obj_t *card=theme_box(root,24,y,432,141,CARD,255,20);
+    for(int i=0;i<2;i++) {
+        const char *name=i?(spk.cfg.dnvqe?"加强压缩":"动态压缩"):"五段均衡";
+        lv_obj_t *label=theme_text(card,name,22,19+70*i,184,&ky50_font_24,TEXT);
+        lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_LEFT,0);
+        for(int j=0;j<2;j++)
+            spk.fx_switch[2*i+j]=speaker_button(card,222+100*j,10+70*i,92,50,
+                                                 j?"开":"关",SPK_EQ_OFF+2*i+j);
+    }
+    theme_box(card,22,70,388,1,LINE,255,0);
+    lv_obj_t *tip=theme_text(root,"选择频段  (Hz)",26,y+150,420,&ky50_font_20,MUTED);
+    lv_obj_set_style_text_align(tip,LV_TEXT_ALIGN_LEFT,0);
+    for(int i=0;i<PLAY_BANDS;i++) {
+        lv_obj_t *b=theme_button(root,24+88*i,y+185,80,76,speaker_action,SPK_BAND+i);
+        spk.band_key[i]=b;
+        spk.hz[i]=theme_text(b,"",0,8,78,&ky50_font_20,TEXT);
+        spk.db[i]=theme_text(b,"",0,39,78,&ky50_font_20,TEXT);
+    }
+    card=theme_box(root,24,y+274,432,315,CARD,255,20);
+    for(int i=0;i<3;i++) {
+        if(i)theme_box(card,22,6+100*i,388,1,LINE,255,0);
+        speaker_adjust(card,13+100*i,SPK_CENTER+i);
+    }
+}
+
+static void speaker_page(int advanced)
+{
+    spk.advanced=advanced;
+    heading("",advanced?UI_SPEAKER:UI_FACTORY);
+    int y=KY50_UI_VERSION==2?94:150;
+    if(advanced==SPK_TRACK_PAGE){speaker_tracks_page(y);return;}
+    theme_subtitle(root,advanced?"高级音效设置":"播放设置");
+    if(advanced)speaker_advanced(y);
+    else speaker_basic(y);
+    spk.status=theme_text(root,"",24,KY50_UI_VERSION==2?702:742,432,&ky50_font_20,MUTED);
+    int h=KY50_UI_VERSION==2?78:64,top=KY50_UI_VERSION==2?754:776;
+    spk.reset=speaker_button(root,24,top,advanced?168:136,h,advanced?"推荐均衡":"恢复默认",
+                             advanced?SPK_PRESET:SPK_DEFAULTS);
+    if(!advanced)spk.stress=speaker_button(root,172,top,136,h,"",SPK_STRESS);
+    spk.play=speaker_button(root,advanced?204:320,top,advanced?252:136,h,"",0);
+    theme_primary(spk.play);
+    spk.caption=lv_obj_get_child(spk.play,0);
+    ui_speaker_state(spk.state==SPK_PLAYING?SPK_PLAYING:SPK_IDLE);
+}
 static struct {
     lv_obj_t *time,*status,*record,*play,*record_text,*play_text,*levels[8],*bars[16];
     enum mic_state state;
@@ -971,6 +1339,10 @@ static void factory_page(void)
     factory_key(22,"RS232测试",&art_lan,factory_nav,UI_RS232);
     factory_key(23,"串口1测试(J6)",&art_lan,factory_nav,UI_UART1);
     factory_key(24,"USB Host测试",&art_tile_usb,factory_nav,UI_USB_HOST);
+#if KY50_UI_VERSION == 2
+    factory_key(25,"背光亮度测试",&art_display,factory_nav,UI_BACKLIGHT_TEST);
+    factory_key(26,"补光亮度测试",&art_light,factory_nav,UI_WHITE_TEST);
+#endif
 
     static const char *names[]={"开门按键","门磁","消防输入"};
     for(int i=0;i<3;i++) {
@@ -988,27 +1360,9 @@ static void next_color(lv_event_t *e)
     } else lv_obj_set_style_bg_color(root,lv_color_hex(test_colors[screen_color]),0);
 }
 #if KY50_UI_VERSION == 2
-void v2_pin_key(const char *key)
-{
-    size_t n=strlen(input);
-    if(!strcmp(key,"ok"))memset(input,0,sizeof input);
-    else if(!strcmp(key,"del")){if(n)input[n-1]=0;}
-    else if(n<6 && key[0]>='0' && key[0]<='9' && !key[1])input[n]=key[0];
-    gate_pin_length(strlen(input));
-}
 void v2_cancel_call(void)
 {
     pending_action=UI_ACTION_HANGUP;
-}
-#else
-static void key(lv_event_t *e)
-{
-    int k=(int)(intptr_t)lv_event_get_user_data(e); size_t n=strlen(input);
-    if(k==10) input[0]=0;
-    else if(k==11) { if(n) input[n-1]=0; }
-    else if(n<sizeof(input)-1) { input[n]='0'+k; input[n+1]=0; }
-    lv_label_set_text(input_label,*input?input:"请输入数字");
-    lv_obj_set_style_text_color(input_label,lv_color_hex(*input?TEXT:MUTED),0);
 }
 #endif
 void ui_palm_angles(const HandOverlay *hand)
@@ -1051,23 +1405,62 @@ void ui_palm_angles(const HandOverlay *hand)
     lv_obj_set_hidden(angle_panel,false);
 }
 
+static void home_result(void)
+{
+#if KY50_UI_VERSION == 2
+    v2_access(&access_view);
+#else
+    if(recognition_label){
+        int positive;
+        const char *text=user_ui_result(&access_view,&positive);
+        lv_label_set_text(recognition_label,text);
+        lv_obj_set_hidden(recognition_label,!*text);
+        lv_obj_set_style_text_color(recognition_label,lv_color_hex(positive?0x36ff70:0xffdf38),0);
+    }
+#endif
+}
 void ui_show(enum ui_page next,int feature)
 {
     if(!KY50_ENABLE_FACE&&next==UI_FACE_IR_CALIBRATE)next=UI_FACTORY;
     if(!KY50_BIOMETRICS&&next==UI_PARAMETERS)next=UI_ADVANCED;
 #if KY50_UI_VERSION == 2
     enum ui_page previous=page;
+    if(page==UI_DATA_CONFIRM&&v2_writing())return;
     if(next==UI_FEATURE && feature==6)next=UI_NET;
 #endif
     if(!upgrade_ui_leave())return;
+    enum ui_page requested=next;
+    next=user_ui_guard(next);
+    if(page==UI_HOME&&next==UI_HOME&&requested!=UI_HOME){
+        /* Leave the live camera and all home controls in place. */
+        home_result();
+        return;
+    }
+    if(page==UI_SPEAKER) {
+        speaker_flush();
+        if(next!=UI_SPEAKER) {
+            /* main cancels any live child; discard a start not yet dispatched. */
+            if(pending_action==UI_ACTION_SPEAKER)pending_action=UI_ACTION_NONE;
+            spk.stress_round=0;
+            spk.state=SPK_IDLE;
+        }
+    }
     user_ui_before_page(next);
     wlan_ui_leave();
     if(toast_timer) { lv_timer_delete(toast_timer);toast_timer=NULL; }
-    if(next==UI_HOME) last_activity=ui_monotonic_ms();
+    if(next==UI_HOME)last_activity=ui_monotonic_ms();
+#if KY50_UI_VERSION == 2
+    if(page==UI_WHITE_TEST || page==UI_BACKLIGHT_TEST)light_test_leave(next);
+    if(page==UI_LIGHT || sleeping){
+        ui_light_preview(light.lcd);
+        sleeping=0;
+    }
+    if(next==UI_MENU && page==UI_HOME)last_activity=ui_monotonic_ms();
+#endif
     link_icon=date_label=NULL;
     angle_panel=NULL;
     license_panel=license_title=license_button=license_caption=NULL;
-    link_label=clock_label=camera_label=input_label=toast=touch_label=factory_label=source_label=NULL;
+    link_label=clock_label=camera_label=toast=touch_label=factory_label=source_label=NULL;
     rtsp_button=rtsp_title=NULL;
     calibration_label=calibration_progress=NULL;calibration_text[0]=0;calibration_count=-1;
     memset(light_buttons,0,sizeof(light_buttons));
@@ -1086,8 +1479,7 @@ void ui_show(enum ui_page next,int feature)
 #if KY50_UI_VERSION == 1
     if(KY50_LCD_RST_K13&&page==UI_BELL){intercom_page();return;}
 #else
-    if(previous==UI_INPUT || page==UI_INPUT)memset(input,0,sizeof input);
-    if(v2_build(root,page,previous,last_clock)) {
+    if(v2_build(root,page,previous,last_clock,feature)) {
         if(page==UI_BOOT)boot_start=ui_monotonic_ms();
         if(page==UI_HOME)show_license();
         ui_update(last_eth,last_clock,last_cam);
@@ -1156,18 +1548,6 @@ void ui_show(enum ui_page next,int feature)
             lv_obj_t *caption=theme_text(bt,names[i],0,92,210,&ky50_font_24,TEXT);
             lv_obj_set_style_text_letter_space(caption,1,0);
         }
-#if KY50_UI_VERSION == 1
-    } else if(page==UI_INPUT) {
-        heading("数字输入",UI_HOME);input[0]=0;
-        input_label=theme_text(root,"请输入数字",26,206,428,&ky50_font_24,MUTED);
-        theme_box(root,26,296,428,1,LINE,255,0);
-        const char *keys[]={"1","2","3","4","5","6","7","8","9","清空","0","删除"};
-        for(int i=0;i<12;i++) {
-            int v=i<9?i+1:i==9?10:i==10?0:11;
-            lv_obj_t *bt=theme_button(root,25+(i%3)*147,331+(i/3)*125,136,112,key,v);
-            theme_key(bt,keys[i],i==11);
-        }
-#endif
     } else if(page==UI_ADVANCED) {
         heading("高级设置",UI_MENU);
         for(int i=0;i<(KY50_BIOMETRICS?2:1);i++) {
@@ -1181,6 +1561,12 @@ void ui_show(enum ui_page next,int feature)
         parameters_page();
     } else if(page==UI_FACTORY) {
         factory_page();
+#if KY50_UI_VERSION == 2
+    } else if(page==UI_BACKLIGHT_TEST || page==UI_WHITE_TEST) {
+        int white=page==UI_WHITE_TEST;
+        heading(white?"补光灯亮度测试":"屏幕背光亮度测试",UI_FACTORY);
+        light_test_open(root,white?light_states[0]*10:lcd_level,white?set_white:ui_light_preview);
+#endif
     } else if(page==UI_RTC_TEST) {
         rtc_test_page();
     } else if(page==UI_WIEGAND_TEST) {
@@ -1189,7 +1575,7 @@ void ui_show(enum ui_page next,int feature)
         heading("",UI_FACTORY);
         ports_page(root,page,io_action);
     } else if(page==UI_SPEAKER) {
-        speaker_page();
+        speaker_page(feature==SPK_TRACK_PAGE?SPK_TRACK_PAGE:feature==SPK_FX_PAGE);
     } else if(page==UI_MIC) {
         mic_page();
     } else if(page==UI_TAMPER) {
@@ -1304,27 +1690,59 @@ void ui_resume_boot_frame(void)
     if(page==UI_BOOT){v2_frame(2500);ui_render();}
 #endif
 }
+void ui_boot_tick(uint64_t now,int init_done)
+{
+    if(page!=UI_BOOT)return;
+    uint64_t age=now>=boot_start?now-boot_start:0;
+#if KY50_UI_VERSION == 2
+    v2_frame(age);
+    if(age<2800)return;
+#else
+    for(int i=0;i<3;i++) {
+        int phase=(int)((age+1350-i*180)%1350);
+        int opacity=82+173*(675-abs(675-phase))/675;
+        if(lv_obj_get_style_bg_opa(loading[i],0)!=opacity)
+            lv_obj_set_style_bg_opa(loading[i],opacity,0);
+    }
+#endif
+    /* Only the camera wait can time out. Model and DB setup may take longer. */
+    if(init_done && (last_cam || age>=8000))ui_show(UI_HOME,0);
+}
 void ui_idle_tick(uint64_t now)
 {
-    if(page==UI_BOOT) {
-        uint64_t age=now>=boot_start?now-boot_start:0;
-        /* A missing camera must not make the menu inaccessible. */
+    if(page==UI_BOOT)return;
+    if(page==UI_HOME&&user_ui_admin_tick(now))home_result();
+    if(!pressed && !ignore_touch && now>=last_activity) {
+        uint64_t idle=now-last_activity;
 #if KY50_UI_VERSION == 2
-        v2_frame(age);
-        if(age<2800)return;
-        if(last_cam || age>=8000)ui_show(UI_HOME,0);
-        return;
-#endif
-        if(last_cam || age>=8000) { ui_show(UI_HOME,0);return; }
-        for(int i=0;i<3;i++) {
-            int phase=(int)((age+1350-i*180)%1350);
-            int opacity=82+173*(675-abs(675-phase))/675;
-            if(lv_obj_get_style_bg_opa(loading[i],0)!=opacity)
-                lv_obj_set_style_bg_opa(loading[i],opacity,0);
+        if(page!=UI_HOME && page!=UI_STANDBY){
+            if(!light.back_s || page==UI_INPUT || page==UI_QR || page==UI_BELL)return;
+            if(upgrade_ui_busy() || eth_ui_writing() || user_ui_writing() || access_view.busy ||
+               (page==UI_PARAMETERS && (parameter_waiting[0]||parameter_waiting[1]||parameter_waiting[2])) ||
+               v2_writing()){
+                last_activity=now;
+            }else if(idle>=(uint64_t)light.back_s*1000){
+                printf("LIGHT timeout page=%d idle_ms=%llu\n",page,(unsigned long long)idle);
+                pending_action=UI_ACTION_NONE;
+                ui_show(UI_HOME,0);
+            }
+            return;
         }
-    } else if(!KY50_ISP_TUNING && page==UI_HOME && !pressed && !ignore_touch && now>=last_activity &&
-              now-last_activity>=60000) {
-        ui_show(UI_STANDBY,0);
+        if(KY50_ISP_TUNING || sleeping)return;
+        int sleep_due=light.sleep_min && idle>=(uint64_t)light.sleep_min*60000;
+        if(page==UI_HOME && (sleep_due || (light.saver_s && idle>=(uint64_t)light.saver_s*1000))){
+            printf("UI standby idle_ms=%llu\n",(unsigned long long)idle);
+            ui_show(UI_STANDBY,0);
+        }
+        if(sleep_due && page==UI_STANDBY){
+            if(!ui_light_preview(0)){
+                sleeping=1;
+                printf("LIGHT sleeping idle_ms=%llu\n",(unsigned long long)idle);
+            }else last_activity=now;
+        }
+#else
+        if(!KY50_ISP_TUNING && page==UI_HOME && idle>=60000)ui_show(UI_STANDBY,0);
+#endif
     }
 }
 
@@ -1376,20 +1794,20 @@ void ui_process(void) { upgrade_ui_tick();eth_ui_tick();wlan_ui_tick();
 #if KY50_UI_VERSION == 2
     v2_tick();
 #endif
-    lv_timer_handler(); }
+    lv_timer_handler();
+    if(page==UI_SPEAKER && spk.save_at && ui_monotonic_ms()>=spk.save_at) {
+        int end=spk.advanced?SPK_ROWS:SPK_CENTER;
+        for(int i=spk.advanced?SPK_CENTER:0;i<end;i++)
+            if(lv_slider_is_dragged(spk.slider[i]))return;
+        speaker_flush();
+    }
+}
 void ui_access_poll(void)
 {
     if(access_snapshot(&access_view,access_view.revision)) {
         user_ui_update(&access_view);
         parameter_refresh();
-#if KY50_UI_VERSION == 2
-        v2_access(&access_view);
-#endif
-        if(recognition_label) {
-            lv_label_set_text(recognition_label,access_view.recognition);
-            lv_obj_set_hidden(recognition_label,!*access_view.recognition);
-            lv_obj_set_style_text_color(recognition_label,lv_color_hex(access_view.matched>0?0x36ff70:0xffdf38),0);
-        }
+        home_result();
     }
 }
 const AccessSnapshot *ui_access_state(void) { return &access_view; }
@@ -1398,9 +1816,9 @@ void ui_render(void) { lv_refr_now(display); }
 const uint32_t *ui_pixels(void) { return framebuffer; }
 unsigned ui_generation(void) { return generation; }
 enum ui_page ui_current_page(void) { return page; }
-const char *ui_input_text(void) { return input; }
 void ui_destroy(void)
 {
+    speaker_flush();
     wlan_ui_leave();
 #if KY50_UI_VERSION == 2
     history_shutdown();

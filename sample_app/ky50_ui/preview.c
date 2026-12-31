@@ -36,19 +36,72 @@ static void settings_check(void)
     assert(!settings_load(dir,&source)&&source==CAMERA_DVP);
     FILE *f=fopen(path,"wb");assert(f);fputs("DV",f);fclose(f);
     assert(settings_load(dir,&source)<0&&source==CAMERA_RGB);
+    struct playback_settings s;
+    assert(!playback_load(dir,&s)&&!s.filter&&s.gain_percent==200&&s.peak_percent==100&&s.dnvqe);
+    s.filter=1;
+    assert(!playback_save(dir,&s)&&!playback_load(dir,&s)&&s.filter&&s.dnvqe);
+    s=(struct playback_settings){0,400,77,120,8400,PLAY_FX_DEFAULTS,0};
+    s.fx.eq=s.fx.compress=1;
+    s.fx.band[4]=(struct playback_band){10000,-6,50};
+    assert(!playback_save(dir,&s));
+    assert(!playback_load(dir,&s)&&!s.filter&&s.gain_percent==400&&s.peak_percent==77&&s.low_hz==120&&s.high_hz==8400);
+    assert(!s.dnvqe&&s.fx.eq&&s.fx.compress&&s.fx.band[4].hz==10000&&s.fx.band[4].db==-6&&s.fx.band[4].q10==50);
+    s.fx.band[2].q10=0;
+    assert(playback_save(dir,&s)<0 && !playback_load(dir,&s)&&s.fx.band[2].q10==10);
+    s.high_hz=8401;
+    assert(playback_save(dir,&s)<0 && !playback_load(dir,&s)&&s.high_hz==8400);
+    char spk[160];snprintf(spk,sizeof(spk),"%s/speaker",dir);
+    f=fopen(spk,"wb");assert(f);fputs("filter=1 gain=210 peak=90 low=100 high=4000\n",f);fclose(f);
+    assert(!playback_load(dir,&s)&&s.filter&&s.dnvqe&&s.gain_percent==210&&!s.fx.eq&&!s.fx.compress&&s.fx.band[0].db==-4);
+    f=fopen(spk,"wb");assert(f);fputs("filter=0 gain=294 peak=100 low=580 high=3900 fx=1,1,250:-4:10,500:-2:10,1000:0:10,2500:2:10,4000:2:10\n",f);fclose(f);
+    assert(!playback_load(dir,&s)&&s.dnvqe&&s.gain_percent==294&&s.fx.eq&&s.fx.compress);
+    s.dnvqe=2;assert(playback_save(dir,&s)<0);
+    f=fopen(spk,"wb");assert(f);fputs("filter=1 gain=210 peak=90 low=100 high=4000 fx=1,0,100:6:5\n",f);fclose(f);
+    assert(playback_load(dir,&s)<0&&s.gain_percent==200&&!s.fx.eq);
+    f=fopen(spk,"wb");assert(f);fputs("filter=1 gain=800 peak=90 low=100 high=4000\n",f);fclose(f);
+    assert(playback_load(dir,&s)<0&&s.gain_percent==200&&!s.filter&&s.dnvqe);
+    unlink(spk);
     unlink(tmp);unlink(path);rmdir(dir);
 }
 static void step(void) { for(int i=0;i<4;i++) {if(business_active){access_poll(business_time+=20);ui_access_poll();}ui_process();usleep(18000);} }
 static void tap(int x,int y) {ui_pointer(x,y,1);step();ui_pointer(x,y,0);step();}
+#if KY50_UI_VERSION == 2
+#include "vendor/lvgl/src/misc/lv_text_private.h"
+static void check_glyphs(lv_obj_t *obj,const char *page)
+{
+    if(lv_obj_is_hidden(obj))return;
+    if(lv_obj_check_type(obj,&lv_label_class)){
+        const lv_font_t *font=lv_obj_get_style_text_font(obj,0);
+        const char *text=lv_label_get_text(obj);
+        for(uint32_t p=0;text[p];){
+            uint32_t ch=lv_text_encoded_next(text,&p);
+            if(ch<=32)continue;
+            lv_font_glyph_dsc_t g={0};
+            if(!lv_font_get_glyph_dsc(font,&g,ch,0)||g.is_placeholder||
+               g.resolved_font->line_height!=font->line_height||g.resolved_font->base_line!=font->base_line){
+                fprintf(stderr,"%s: missing or misaligned glyph U+%04X (line height %d)\n",page,ch,font->line_height);
+                abort();
+            }
+            lv_font_glyph_release_draw_data(&g);
+        }
+    }
+    for(unsigned i=0;i<lv_obj_get_child_count(obj);i++)check_glyphs(lv_obj_get_child(obj,i),page);
+}
+#endif
 static void save(const char *dir,const char *name)
 {
+#if KY50_UI_VERSION == 2
+    check_glyphs(lv_screen_active(),name);
+#endif
     char path[512];snprintf(path,sizeof(path),"%s/%s.ppm",dir,name);
     FILE *f=fopen(path,"wb");assert(f);
     fprintf(f,"P6\n480 854\n255\n");
     /* Optional host-only RGB24 mock scene from the OEM design kit. */
     const char *scene_path=getenv("KY50_PREVIEW_RGB");
     FILE *scene=NULL;
-    if(scene_path && (!strcmp(name,"pass") || !strcmp(name,"fail") || !strcmp(name,"home") || !strcmp(name,"call") || !strcmp(name,"offline") || !strncmp(name,"license-",8))) {
+    if(scene_path && (!strcmp(name,"pass") || !strcmp(name,"fail") || !strcmp(name,"home") ||
+       !strcmp(name,"home-disconnected") || !strcmp(name,"home-wifi") || !strcmp(name,"home-dual") ||
+       !strcmp(name,"call") || !strcmp(name,"offline") || !strncmp(name,"license-",8))) {
         scene=fopen(scene_path,"rb");
         assert(scene);
     }
@@ -62,6 +115,125 @@ static void save(const char *dir,const char *name)
     }
     if(scene)fclose(scene);
     fclose(f);
+}
+static void speaker_check(const char *dir)
+{
+    int y=KY50_UI_VERSION==2?94:150, first=y+284;
+    const struct playback_settings *s=ui_speaker_settings();
+    assert(ui_current_page()==UI_SPEAKER && ui_speaker_level()==4);
+    assert(!s->filter&&s->dnvqe&&!strcmp(ui_speaker_track(),"./spk/long.wav"));
+    tap(345,y+132);assert(!s->dnvqe);
+    tap(345,y+132);assert(s->dnvqe);
+    static const char *const clips[]={
+#define SPK_CLIP(file,label) "./spk/" file,
+#include "assets/spk/tracks.def"
+#undef SPK_CLIP
+    };
+    for(int i=0;i<18;i++) {
+        tap(120,y+130);
+        if(!i)save(dir,"speaker-tracks");
+        int en=i>=13, j=en?i-13:i;
+        tap(90+147*(j%3),y+147+399*en+70*(j/3));
+        assert(!strcmp(ui_speaker_track(),clips[i]));
+    }
+    save(dir,"speaker-selected");
+    tap(120,y+130);tap(44,KY50_UI_VERSION==2?44:94);
+    assert(!strcmp(ui_speaker_track(),"./spk/en_146.wav"));
+    puts("PASS DnVQE switch, all 18 prompt choices and back");
+    for(int j=0;j<8;j++) {
+        tap(47+j*55,y+65);
+        assert(ui_speaker_level()==j+1 && ui_take_action()==UI_ACTION_NONE);
+    }
+    tap(70,first);tap(410,first+90);
+    assert(!s->filter&&s->low_hz==580&&s->high_hz==3900);
+    tap(390,y+193);assert(s->filter&&s->dnvqe);
+    tap(70,first);tap(410,first+90);
+    assert(s->low_hz==570 && s->high_hz==4000);
+    tap(291,y+193);assert(!s->filter);
+    tap(405,first);tap(150,first+90);
+    assert(s->low_hz==570 && s->high_hz==4000);
+    tap(410,first+180);tap(70,first+270);
+    assert(s->gain_percent==201&&s->peak_percent==99);
+    save(dir,"speaker-off");
+    tap(390,y+193);assert(s->filter);
+    tap(230,first);tap(299,first+90);
+    assert(s->low_hz>=490&&s->low_hz<=530&&s->high_hz>8000);
+    ui_pointer(160,first+180,1);step();ui_pointer(350,first+180,1);step();ui_pointer(350,first+180,0);step();
+    assert(s->gain_percent>=390);
+    tap(90,797);
+    assert(!s->filter&&s->dnvqe&&s->gain_percent==200&&s->peak_percent==100&&s->low_hz==580&&s->high_hz==3900);
+    tap(345,y+18);
+    save(dir,"speaker-fx-off");
+    tap(410,y+347);
+    assert(!s->fx.eq&&s->fx.band[0].hz==250);
+    tap(390,y+35);
+    tap(390,y+105);
+    assert(s->fx.eq&&s->fx.compress);
+    save(dir,"speaker-fx");
+    assert(!strcmp(ui_speaker_track(),"./spk/en_146.wav"));
+    for(int j=0;j<PLAY_BANDS;j++){
+        tap(64+j*88,y+220);
+        int old=s->fx.band[j].hz;
+        tap(410,y+347);tap(70,y+447);tap(410,y+547);
+        assert(s->fx.band[j].hz==old+50&&s->fx.band[j].q10==11);
+    }
+    assert(s->fx.band[0].db==-5&&s->fx.band[4].db==1);
+    tap(300,797);assert(ui_take_action()==UI_ACTION_SPEAKER);
+    tap(294,y+35);tap(294,y+105);tap(70,y+447);tap(90,797);
+    assert(s->fx.eq&&s->fx.compress&&s->fx.band[4].db==1);
+    tap(300,797);assert(ui_take_action()==UI_ACTION_SPEAKER_STOP);
+    ui_speaker_state(SPK_IDLE);step();
+    tap(90,797);assert(s->fx.eq&&s->fx.compress&&s->fx.band[0].db==-4&&s->fx.band[4].hz==4000);
+    tap(44,KY50_UI_VERSION==2?44:94);
+    assert(ui_current_page()==UI_SPEAKER);
+    tap(90,797);assert(!s->fx.eq&&!s->fx.compress);
+    puts("PASS SDK EQ five bands, compressor, preset, playback lock and return");
+    tap(389,797);assert(ui_take_action()==UI_ACTION_SPEAKER);
+    tap(240,797);assert(ui_take_action()==UI_ACTION_NONE);
+    tap(45,y+65);tap(390,y+193);tap(205,first+180);
+    assert(ui_speaker_level()==8&&!s->filter&&s->gain_percent==200);
+    tap(345,y+132);tap(120,y+130);
+    assert(s->dnvqe&&!strcmp(ui_speaker_track(),"./spk/en_146.wav"));
+    save(dir,"spk-playing");
+    tap(389,797);assert(ui_take_action()==UI_ACTION_SPEAKER_STOP);
+    ui_speaker_state(SPK_IDLE);step();
+    tap(240,797);
+    int count=1+sizeof(clips)/sizeof(clips[0]);
+    for(int i=0;i<=2*count;i++) {
+        int track=i%count;
+        assert(ui_take_action()==UI_ACTION_SPEAKER);
+        assert(!strcmp(ui_speaker_track(),track?clips[track-1]:"./spk/long.wav"));
+        if(i==1) {
+            tap(389,797);tap(45,y+65);tap(120,y+130);tap(345,y+132);tap(345,y+18);
+            assert(ui_speaker_level()==8 && s->dnvqe && !strcmp(ui_speaker_track(),clips[0]));
+            assert(ui_take_action()==UI_ACTION_NONE);
+            save(dir,"speaker-stress");
+        }
+        if(i==count){step();save(dir,"speaker-stress-round");}
+        if(i<2*count)ui_speaker_state(SPK_DONE);
+    }
+    tap(240,797);assert(ui_take_action()==UI_ACTION_SPEAKER_STOP);
+    ui_speaker_state(SPK_IDLE);step();
+    assert(!ui_take_action()&&!strcmp(ui_speaker_track(),"./spk/en_146.wav"));
+    tap(240,797);assert(ui_take_action()==UI_ACTION_SPEAKER);
+    ui_speaker_state(SPK_FAILED);step();save(dir,"speaker-stress-failed");
+    assert(!ui_take_action());
+    tap(240,797);assert(ui_take_action()==UI_ACTION_SPEAKER);
+    ui_speaker_state(SPK_DONE);tap(240,797); /* stop in the gap before dispatch */
+    assert(!ui_take_action()&&!strcmp(ui_speaker_track(),"./spk/en_146.wav"));
+    tap(240,797);assert(ui_take_action()==UI_ACTION_SPEAKER);
+    ui_speaker_state(SPK_DONE);tap(44,KY50_UI_VERSION==2?44:94);
+    assert(ui_current_page()==UI_FACTORY&&!ui_take_action());
+    ui_show(UI_SPEAKER,0);step();
+    assert(!strcmp(ui_speaker_track(),"./spk/en_146.wav"));
+    puts("PASS speaker stress: two complete rounds, lock, stop, failure, queued stop, back and selection");
+    tap(120,y+130);tap(210,y+27);
+    assert(!strcmp(ui_speaker_track(),"./spk/long.wav"));
+    tap(389,797);assert(ui_take_action()==UI_ACTION_SPEAKER);
+    ui_speaker_state(SPK_DONE);step();assert(!ui_take_action());
+    tap(389,797);assert(ui_take_action()==UI_ACTION_SPEAKER);
+    ui_speaker_state(SPK_FAILED);step();
+    puts("PASS speaker filter, cutoffs, sliders, gain, ceiling, restore and playback lock");
 }
 static void idle_check(void)
 {
@@ -279,8 +451,10 @@ static void license_check(const char *dir)
         tap(240,572);assert(ui_current_page()==UI_HOME && ui_take_action()==UI_ACTION_NONE);
     }
     tap(240,572);assert(ui_take_action()==UI_ACTION_AUTHORIZE);
-    ui_license_update(LICENSE_NO_ETH);step();save(dir,"license-network");
-    assert(find_label(lv_screen_active(),"请连接以太网后重试"));
+    ui_update(0,1794312000,1);
+    ui_license_update(LICENSE_NO_NETWORK);step();save(dir,"license-network");
+    assert(find_label(lv_screen_active(),"请连接网线或 Wi-Fi 后重试"));
+    mock.phase=WLAN_ONLINE;mock_changed=1;step();ui_update(0,1794312000,1);
     tap(240,572);assert(ui_take_action()==UI_ACTION_AUTHORIZE);
     ui_license_update(LICENSE_REQUESTING);step();save(dir,"license-pending");
     tap(240,572);assert(ui_take_action()==UI_ACTION_NONE);
@@ -295,7 +469,8 @@ static void license_check(const char *dir)
     tap(240,572);assert(ui_take_action()==UI_ACTION_NONE);
     ui_license_update(LICENSE_HIDDEN);ui_show(UI_HOME,0);step();
     assert(!find_label(lv_screen_active(),"设备未授权"));
-    puts("PASS licence prompt, no auto-submit, wake protection, Ethernet hint, retry and duplicate suppression");
+    mock.phase=WLAN_IDLE;mock_changed=1;step();ui_update(1,1794312000,1);
+    puts("PASS licence prompt, no auto-submit, wake protection, network hint, Wi-Fi retry and duplicate suppression");
 }
 static void lights_check(const char *dir)
 {
@@ -394,12 +569,15 @@ int main(int argc,char **argv)
     assert(ui_time_text(0,t,sizeof(t))==0);
     assert(ui_time_text(1704124800,t,sizeof(t))==1);
     assert(!strcmp(t,"2024年01月02日 00:00:00"));
+    char initial[]="/tmp/ky50-v1-initial-XXXXXX",item[128];
+    assert(mkdtemp(initial)&&!access_open(initial,NULL));
+    business_active=1;
     assert(ui_init()==0);ui_update(1,1794312000,0);
     uint64_t start=ui_monotonic_ms();
-    ui_idle_tick(start+350);step();save(dir,"boot");
+    ui_boot_tick(start+350,0);step();save(dir,"boot");
     assert(ui_current_page()==UI_BOOT);
-    ui_idle_tick(start+3100);assert(ui_current_page()==UI_BOOT);
-    ui_update(1,1794312000,1);ui_idle_tick(start+3110);step();
+    ui_boot_tick(start+3100,1);assert(ui_current_page()==UI_BOOT);
+    ui_update(1,1794312000,1);ui_boot_tick(start+3110,1);step();
     assert(ui_current_page()==UI_HOME);
     lv_obj_t *clock=find_label(lv_screen_active(),"20:00:00");
     lv_obj_t *date=find_label(lv_screen_active(),"2026年11月10日  星期二");
@@ -421,7 +599,7 @@ int main(int argc,char **argv)
     assert(find_label(lv_screen_active(),"00:00:00")==clock);
     assert(find_label(lv_screen_active(),"2027年01月01日  星期五")==date);
     ui_update(0,0,0);ui_show(UI_BOOT,0);
-    ui_idle_tick(ui_monotonic_ms()+8010);step();assert(ui_current_page()==UI_HOME);
+    ui_boot_tick(ui_monotonic_ms()+8010,1);step();assert(ui_current_page()==UI_HOME);
     assert(find_label(lv_screen_active(),"--:--:--"));
     assert(find_label(lv_screen_active(),"北京时间待校准"));
     ui_update(1,1794312000,1);
@@ -528,17 +706,7 @@ int main(int argc,char **argv)
                     if(KY50_LCD_RST_K13) {
                         assert(ui_current_page()==UI_SPEAKER && ui_speaker_level()==4);
                         save(dir,"spk");
-                        for(int j=0;j<8;j++) {
-                            tap(73+j%4*111,425+j/4*105);
-                            assert(ui_speaker_level()==j+1 && ui_take_action()==UI_ACTION_NONE);
-                        }
-                        tap(240,735);assert(ui_take_action()==UI_ACTION_SPEAKER);
-                        tap(73,425);tap(240,735);
-                        assert(ui_speaker_level()==8 && ui_take_action()==UI_ACTION_NONE);
-                        save(dir,"spk-playing");
-                        ui_speaker_state(SPK_DONE);step();
-                        tap(240,735);assert(ui_take_action()==UI_ACTION_SPEAKER);
-                        ui_speaker_state(SPK_FAILED);step();
+                        speaker_check(dir);
                         tap(45,100);
                     }
                     assert(ui_current_page()==UI_FACTORY);
@@ -723,14 +891,18 @@ int main(int argc,char **argv)
     }
     tap(52,100);assert(ui_current_page()==UI_HOME);
     tap(90,790);assert(ui_current_page()==UI_INPUT);
-    tap(90,380);tap(240,380);tap(390,380);assert(!strcmp(ui_input_text(),"123"));
-    tap(390,738);assert(!strcmp(ui_input_text(),"12"));save(dir,"keyboard");
-    tap(90,738);assert(!strcmp(ui_input_text(),""));
+    tap(90,380);tap(240,380);tap(390,380);assert(find_label(lv_screen_active(),"123"));
+    tap(90,682);assert(find_label(lv_screen_active(),"12"));save(dir,"keyboard");
+    tap(390,682);assert(find_label(lv_screen_active(),"请输入工号"));
     for(int i=0;i<34;i++){ui_pointer(240,380,1);ui_pointer(240,380,0);}
-    assert(strlen(ui_input_text())==32);step();save(dir,"keyboard-full");
+    assert(find_label(lv_screen_active(),"22222222222222222222222222222222"));step();save(dir,"keyboard-full");
     for(int i=0;i<100;i++) {ui_show(UI_MENU,0);ui_show(UI_FEATURE,i%8);ui_show(UI_HOME,0);}
     ui_update(0,1794312000,0);step();save(dir,"disconnected");
     clean_preview_check(dir);
+    access_close();business_active=0;
+    snprintf(item,sizeof item,"%s/users.sqlite3",initial);unlink(item);
+    snprintf(item,sizeof item,"%s/app.conf",initial);unlink(item);
+    snprintf(item,sizeof item,"%s/avatars",initial);rmdir(item);rmdir(initial);
     if(KY50_ENABLE_FACE&&KY50_ENABLE_PALM&&KY50_ENABLE_FINGERPRINT) {
         business_check(dir);
     } else {

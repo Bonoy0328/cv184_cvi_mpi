@@ -12,6 +12,11 @@ extern "C" {
 #define APP_NAME_BYTES 129
 #define APP_EMPLOYEE_BYTES 33
 #define APP_AVATAR_BYTES 256
+#define ACCESS_GROUPS 100
+typedef struct { int start,end; } AccessSlot; /* Minutes since midnight. Zero pair = unused. */
+typedef struct { int id,members; char name[APP_NAME_BYTES]; AccessSlot day[7][3]; } AccessGroup;
+typedef struct { int departments,profiles; AccessGroup department[ACCESS_GROUPS],profile[ACCESS_GROUPS]; } AccessDirectory;
+enum user_field { FIELD_NAME,FIELD_EMPLOYEE,FIELD_ADMIN,FIELD_PERIOD,FIELD_PROFILE,FIELD_DEPARTMENT };
 #define CREDENTIAL_FACE 1u
 #define CREDENTIAL_PALM 2u
 #define CREDENTIAL_FINGER 4u
@@ -23,11 +28,22 @@ typedef struct {
     int64_t record_id;
     uint16_t local_id;
     char employee_id[APP_EMPLOYEE_BYTES],name[APP_NAME_BYTES],avatar[APP_AVATAR_BYTES];
+    int department,profile; /* 0 unassigned / unrestricted, -1 dangling */
+    int64_t valid_from,valid_until;
     unsigned registered;
     int enabled,is_admin,deleting,palm_state,face_state,finger_state;
     int palm_uuid,face_uuid,finger_uuid; /* -1: no template; each SDK namespace is independent. */
 } AppUser;
 typedef struct { sqlite3 *db; char error[192]; } UserStore;
+/* Values correspond to the four rows in the Qingyu data management screen. */
+enum data_action { DATA_RECORDS=1, DATA_USERS, DATA_ADMINS, DATA_ALL };
+typedef struct {
+    int users,admins,records,audits,departments,profiles,credentials,modalities;
+} DataCounts;
+int store_data_counts(UserStore*,DataCounts*);
+int store_data_pending(UserStore*,enum data_action*,unsigned*);
+int store_data_begin(UserStore*,enum data_action,unsigned,const DataCounts*);
+int store_data_finish(UserStore*,enum data_action,unsigned);
 typedef struct { uint16_t local_id; int deleting; unsigned modality; int template_uuid; } PendingOperation;
 /* Thresholds in hundredths, matching the SDK configuration precision. */
 typedef struct { int hand_threshold,auth_threshold,dynamic_level; } PalmParameters;
@@ -45,6 +61,17 @@ int store_parameters_load(UserStore *s,PalmParameters *p);
 int store_parameters_save(UserStore *s,const PalmParameters *p);
 int store_ir_target_load(UserStore *s,int *target);
 int store_ir_target_save(UserStore *s,int target);
+int store_directory(UserStore*,AccessDirectory*);
+int store_group(UserStore*,int profile,const AccessGroup*,int deleting);
+int store_edit(UserStore*,const AppUser*,enum user_field,const char*,int,int64_t,int64_t);
+int store_secret(UserStore*,const AppUser*,unsigned,const char*);
+int store_lookup(UserStore*,unsigned,const char*,AppUser*,char verifier[128]);
+int store_unbind(UserStore*,const AppUser*,unsigned,int);
+int store_removal(UserStore*,AppUser*,unsigned*);
+int store_replaced(UserStore*,const AppUser*,unsigned,int);
+int store_schedule_valid(const AccessGroup*);
+const char *store_denial(const AppUser*,const AccessDirectory*,int64_t);
+int store_record_denied(UserStore*,const AppUser*,float,uint64_t,unsigned,const char*);
 int store_open(UserStore *s,const char *path);
 void store_close(UserStore *s);
 /* Passive maintenance while idle; truncate only at controlled shutdown.

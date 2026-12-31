@@ -17,16 +17,25 @@ static pid_t child;
 static uint64_t deadline;
 static enum license_state state=LICENSE_REQUIRED;
 
-static int ethernet_ready(void)
+static int interface_ready(const char *name)
 {
-    if(ui_carrier("/sys/class/net/eth0/carrier")!=1)return 0;
+    char path[64];
+    snprintf(path,sizeof path,"/sys/class/net/%s/carrier",name);
+    if(ui_carrier(path)!=1)return 0;
     int fd=socket(AF_INET,SOCK_DGRAM|SOCK_CLOEXEC,0);
     if(fd<0)return 0;
-    struct ifreq eth={.ifr_name="eth0"};
-    int ok=ioctl(fd,SIOCGIFADDR,&eth)==0 &&
-        ((struct sockaddr_in *)&eth.ifr_addr)->sin_addr.s_addr!=INADDR_ANY;
+    struct ifreq iface={0};
+    snprintf(iface.ifr_name,sizeof iface.ifr_name,"%s",name);
+    int ok=ioctl(fd,SIOCGIFADDR,&iface)==0 &&
+        ((struct sockaddr_in *)&iface.ifr_addr)->sin_addr.s_addr!=INADDR_ANY;
     close(fd);
     return ok;
+}
+
+static int network_ready(void)
+{
+    /* Require carrier and IPv4 on the same link. The SDK uses system routing. */
+    return interface_ready("eth0") || interface_ready("wlan0");
 }
 
 static int launch(void)
@@ -67,7 +76,7 @@ enum license_state license_poll(uint64_t now,int request)
          * SDK validation of this device's key permits a restart. */
         if(handpose_license_valid())state=LICENSE_VERIFIED;
         else if(!rc)state=LICENSE_TIMEOUT;
-        else state=ethernet_ready()?LICENSE_FAILED:LICENSE_NO_ETH;
+        else state=network_ready()?LICENSE_FAILED:LICENSE_NO_NETWORK;
         printf("DEVICE_LICENSE verified=%d timeout=%d\n",state==LICENSE_VERIFIED,!rc);
         deadline=now+3500;
         return state;
@@ -75,7 +84,7 @@ enum license_state license_poll(uint64_t now,int request)
     if(now>=deadline)state=LICENSE_REQUIRED;
     if(!request)return state;
     deadline=now+3500;
-    if(!ethernet_ready())return state=LICENSE_NO_ETH;
+    if(!network_ready())return state=LICENSE_NO_NETWORK;
     if(handpose_license_valid())return state=LICENSE_VERIFIED;
     if(access(KY50_LICENSE_DIR,W_OK))return state=LICENSE_FAILED;
     int rc=launch();
@@ -83,7 +92,7 @@ enum license_state license_poll(uint64_t now,int request)
         fprintf(stderr,"DEVICE_LICENSE launch failed rc=%d\n",rc);
         return state=LICENSE_FAILED;
     }
-    printf("DEVICE_LICENSE request via eth0\n");
+    printf("DEVICE_LICENSE request started\n");
     deadline=now+45000;
     return state=LICENSE_REQUESTING;
 }

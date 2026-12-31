@@ -47,8 +47,61 @@ static void startup_timing(const char *stage,uint64_t ms,const char *field,uint6
 }
 static volatile sig_atomic_t snapshot_requested,page_test_requested;
 static atomic_int worker_stop;
+/* One-shot completion includes the unlicensed and no-algorithm paths. */
+static atomic_int startup_complete;
 static atomic_int needs_license;
 static atomic_int face_activity,hand_activity;
+#if KY50_UI_VERSION == 2
+static atomic_int lv_sample;
+static int test_white_light(int level)
+{
+    int rc=factory_light_pwm(0,level);
+    ui_factory_lights(factory_light_state(FACTORY_LIGHT_WHITE),factory_light_state(FACTORY_LIGHT_IR));
+    return rc;
+}
+/* Consume presence events on the same thread as card/idle and GPIO control. */
+static void auto_light(enum ui_page page,uint64_t now,int present)
+{
+    static LightMeter meter;
+    static int output,manual;
+    static uint64_t retry,show_at;
+    const DisplayLight *cfg=ui_light_config();
+    int sample=atomic_exchange(&lv_sample,0);
+    if(sample){
+        light_sample(&meter,sample-10000,now);
+        if(now>=show_at && (page==UI_LIGHT || getenv("KY50_LIGHT_TRACE"))){
+            printf("LIGHT rgb_lv100=%d avg=%d white=%d\n",sample-10000,meter.lv100,output);
+            show_at=now+1000;
+        }
+    }
+    int call=0;
+#if KY50_LCD_RST_K13
+    if(page==UI_BELL){
+        enum call_state state=call_status().state;
+        call=state>=CALL_DIALING && state<CALL_ENDING;
+    }
+#endif
+    int enabled=page==UI_HOME || page==UI_STANDBY || page==UI_PALM_ENROLL || call;
+    int desired=light_target(&meter,cfg,now,present,call,enabled && !KY50_ISP_TUNING);
+    if(page==UI_FACTORY || page==UI_CAMERA_PREVIEW || page==UI_BACKLIGHT_TEST || page==UI_WHITE_TEST){
+        manual=1;
+        return;
+    }
+    if(manual){
+        manual=0;
+        output=factory_light_state(FACTORY_LIGHT_WHITE)>0?-1:0;
+    }
+    if(output==desired || now<retry)return;
+    if(factory_light_pwm(0,desired)){
+        factory_light_pwm(0,0);
+        output=-1;retry=now+3000;
+        return;
+    }
+    output=desired;
+    ui_factory_lights(!!output,factory_light_state(FACTORY_LIGHT_IR));
+    printf("LIGHT white=%d rgb_lv100=%d page=%d\n",output,meter.lv100,page);
+}
+#endif
 static atomic_int source_request,source_current,source_busy,source_result;
 static atomic_int rtsp_request=-1,rtsp_state;
 static int finger_enabled;
@@ -60,7 +113,7 @@ static const char *pva_config="pva/pvaConf.json";
 static const char *user_data_dir="/mnt/system/ky50-data";
 static int algorithms_enabled=1,frame_hand_state;
 static atomic_int pva_ready,inference_stop,detection_gap;
-static atomic_int on_bell;
+static atomic_int on_bell,on_keypad;
 static atomic_int result_stop;
 static atomic_uint media_epoch;
 static pthread_mutex_t algorithm_lock=PTHREAD_MUTEX_INITIALIZER;
@@ -205,11 +258,17 @@ static void *result_worker(void *unused)
     }
     return NULL;
 }
+static void finish_startup(void)
+{
+    startup_timing("init_done",ui_monotonic_ms(),"biometrics",atomic_load(&pva_ready));
+    atomic_store(&startup_complete,1);
+}
 static void *inference_worker(void *unused)
 {
     (void)unused;PalmFrame frame;
     if(!KY50_BIOMETRICS || !atomic_load(&pva_ready)) {
         /* Profile management must stay responsive even without any algorithm. */
+        finish_startup();
         while(!atomic_load(&inference_stop)&&!atomic_load(&worker_stop)) {
             pthread_mutex_lock(&algorithm_lock);
             access_poll(ui_monotonic_ms());
@@ -229,6 +288,7 @@ static void *inference_worker(void *unused)
         }
         results_started=1;
     }
+    finish_startup();
     uint64_t hand_log=ui_monotonic_ms()+5000;
     unsigned last_hand_frames=0,last_hand_hits=0;uint64_t last_hand_us=0;
     int previous_found=-99,previous_quality=-99,calibration_was_active=0;
@@ -388,12 +448,23 @@ static int capture_rgb(enum camera_source source,unsigned char *rgb,unsigned cha
     int calling=KY50_LCD_RST_K13&&atomic_load(&on_bell);
     int want_video=KY50_LCD_RST_K13&&call_wants_rgb();
     int drain_ir=atomic_load(&pva_ready)&&(KY50_ENABLE_PALM||face_enabled);
-    int need_ir=drain_ir&&!calling;
-    int need_face=face_enabled&&!calling;
+    /* Keep all camera queues and streaming alive. The opaque PIN page
+     * doesn't consume detection results. Give that CPU budget to Argon2. */
+    int keypad=atomic_load(&on_keypad);
+    int need_ir=drain_ir&&!calling&&!keypad;
+    int need_face=face_enabled&&!calling&&!keypad;
     VIDEO_FRAME_INFO_S f={0};int have_ir=0,have_face=0;uint64_t tick=monotonic_us();
     int rc=media_camera_get(&f);
     if(rc){atomic_store(&detection_gap,1);hide_overlay();return rc;}
     uint64_t captured_ms=ui_monotonic_ms();
+#if KY50_UI_VERSION == 2 && !KY50_ISP_TUNING
+    static uint64_t next_sample;
+    if(captured_ms>=next_sample){
+        int value;
+        if(!media_rgb_lv(&value))atomic_store(&lv_sample,10000+value);
+        next_sample=captured_ms+200;
+    }
+#endif
     if(rtsp_mode)rtsp_stream_send(source,&f);
     if(source==CAMERA_IR)pair.ir_pts_us=f.stVFrame.u64PTS;
     else if(source==CAMERA_RGB)pair.rgb_pts_us=f.stVFrame.u64PTS;
@@ -429,7 +500,7 @@ static int capture_rgb(enum camera_source source,unsigned char *rgb,unsigned cha
         }
         have_ir=need_ir&&!ir_rc;
     }
-    if(source!=CAMERA_RGB&&(want_video||((source!=CAMERA_DVP||finger_enabled||rtsp_mode)&&(need_face||rtsp_mode)))) {
+    if(source!=CAMERA_RGB&&(want_video||((source!=CAMERA_DVP||finger_enabled||rtsp_mode)&&(face_enabled||rtsp_mode)))) {
         memset(&f,0,sizeof(f));int face_rc=media_camera_get_rgb(&f);
         if(!face_rc) {
             pair.rgb_pts_us=f.stVFrame.u64PTS;
@@ -473,7 +544,7 @@ static int capture_rgb(enum camera_source source,unsigned char *rgb,unsigned cha
     perf_add(&cap_perf[2],monotonic_us()-tick);
     /* The bell page already inhibits recognition. Keep draining cameras
      * and feeding RTSP, but reserve CPU for duplex sound and H.264. */
-    if(calling||!atomic_load(&pva_ready))return 0;
+    if(calling||keypad||!atomic_load(&pva_ready))return 0;
     if(need_ir&&source!=CAMERA_DVP&&!have_ir) {
         if(++ir_failures==1||ir_failures%100==0)fprintf(stderr,"PALM IR frame unavailable count=%u; overlay cleared\n",ir_failures);
     }
@@ -496,10 +567,11 @@ static void publish_frame(const unsigned char *rgb)
     if(trace_stall&&interval>150)printf("CAPTURE_GAP uptime_ms=%llu interval_ms=%llu\n",
         (unsigned long long)published,(unsigned long long)interval);
 }
-static int start_source(int *selected,int fallback,unsigned char *rgb,unsigned char *ir_yuv,unsigned char *face_nv12)
+static int start_source(int *selected,int fallback,unsigned char *rgb,unsigned char *ir_yuv,unsigned char *face_nv12,
+                        int parallel)
 {
     int source=*selected;
-    int init=media_camera_start_mode(source,rtsp_mode||finger_enabled||source==CAMERA_DVP);
+    int init=media_camera_start_mode(source,parallel||source==CAMERA_DVP);
     if(init)return init;
     set_dvp_online(!media_camera_dvp_status());
     if(source==CAMERA_DVP&&media_camera_dvp_status()) {
@@ -508,7 +580,7 @@ static int start_source(int *selected,int fallback,unsigned char *rgb,unsigned c
         *selected=source;
         printf("SOURCE DVP unavailable, using %s without changing settings\n",camera_source_name(source));
     }
-    if(media_scale_start_mode(source,rtsp_mode||finger_enabled)) return -1;
+    if(media_scale_start_mode(source,parallel)) return -1;
     if(rtsp_mode&&rtsp_stream_start())return -1;
     uint64_t deadline=ui_monotonic_ms()+3000;
     while(!atomic_load(&worker_stop)&&ui_monotonic_ms()<deadline) {
@@ -574,6 +646,59 @@ static void stop_source(void)
     rtsp_stream_stop();media_scale_stop();media_camera_stop();access_exposure_reset();
     pthread_mutex_unlock(&algorithm_lock);
 }
+
+struct model_load {
+    atomic_int done;
+    int result;
+};
+static void *load_models(void *arg)
+{
+    struct model_load *load=arg;
+    load->result=handpose_start(pva_config);
+    atomic_store(&load->done,1);
+    return NULL;
+}
+
+/* Warm up capture while the UI waits for model loading and the personnel DB.
+ * Keep VI and VPSS on their owner thread. Until the join, the capture path
+ * publishes display frames only and cannot enqueue a biometric observation. */
+static int load_with_preview(int *current,unsigned char *rgb)
+{
+    if(!KY50_BIOMETRICS||!algorithms_enabled)return -1;
+    int requested=atomic_load(&source_request);
+    struct model_load load={0};
+    pthread_t loader;
+    if(KY50_ISP_TUNING||atomic_load(&rtsp_request)>=0||
+       requested<0||requested>=CAMERA_SOURCE_COUNT||
+       pthread_create(&loader,NULL,load_models,&load))
+        return handpose_start(pva_config);
+    uint64_t begin=ui_monotonic_ms();
+    int source=requested;
+    if(start_source(&source,CAMERA_RGB,rgb,NULL,NULL,KY50_ENABLE_FINGERPRINT)) {
+        /* Keep the original request for the normal retry/fallback path. */
+        media_scale_stop();
+        media_camera_stop();
+    } else {
+        *current=source;
+        int expected=requested;
+        atomic_compare_exchange_strong(&source_request,&expected,-1);
+        atomic_store(&source_current,source);
+        atomic_store(&source_result,source==requested?1:media_camera_dvp_status()==-2?5:6);
+        publish_frame(rgb);
+        printf("STARTUP preview_ms=%llu source=%s\n",
+            (unsigned long long)(ui_monotonic_ms()-begin),camera_source_name(source));
+        while(!atomic_load(&load.done)&&!atomic_load(&worker_stop)) {
+            /* Leave CPU time for decompression on the single-core board. */
+            usleep(50000);
+            if(!capture_rgb(source,rgb,NULL,NULL))publish_frame(rgb);
+        }
+    }
+    pthread_join(loader,NULL);
+    printf("STARTUP preview_and_models_ms=%llu result=%d\n",
+        (unsigned long long)(ui_monotonic_ms()-begin),load.result);
+    return load.result;
+}
+
 static void *capture_worker(void *unused)
 {
     (void)unused;
@@ -581,7 +706,8 @@ static void *capture_worker(void *unused)
     unsigned char *ir_yuv=NULL,*face_nv12=NULL;
     unsigned failures=0;int current=-1,attempted=0,inference_started=0;pthread_t inference;
     if(!rgb){atomic_store(&worker_stop,2);return NULL;}
-    int sdk_result=KY50_BIOMETRICS&&algorithms_enabled?handpose_start(pva_config):-1;
+    int sdk_result=load_with_preview(&current,rgb);
+    attempted=current>=0;
     int sdk_started=sdk_result==0;
     int missing=sdk_result==HANDPOSE_UNAUTHORIZED;
     if(KY50_ISP_TUNING && (!KY50_BIOMETRICS || !algorithms_enabled))
@@ -597,6 +723,7 @@ static void *capture_worker(void *unused)
         if(palm_enabled||face_enabled)ir_yuv=malloc(pixels*3/2);
         if(face_enabled)face_nv12=malloc(pixels*3/2);
         if(((palm_enabled||face_enabled)&&!ir_yuv)||(face_enabled&&!face_nv12)||palm_queue_init(&palm_queue)) {
+            if(attempted){media_scale_stop();media_camera_stop();}
             handpose_stop();free(face_nv12);free(ir_yuv);free(rgb);
             atomic_store(&worker_stop,2);return NULL;
         }
@@ -606,6 +733,10 @@ static void *capture_worker(void *unused)
     access_open_modalities(user_data_dir,palm_enabled?&ky50_palm_backend:NULL,
         KY50_ENABLE_FACE&&face_enabled?&ky50_face_backend:NULL,
         KY50_ENABLE_FINGERPRINT&&finger_enabled?&ky50_finger_backend:NULL);
+    if(attempted) {
+        set_dvp_online(!media_camera_dvp_status());
+        atomic_store(&source_busy,0);
+    }
     printf("KY50 biometrics active: fingerprint=%d face=%d palm=%d\n",finger_enabled,face_enabled,palm_enabled);
     if(KY50_LCD_RST_K13&&!face_nv12)face_nv12=malloc(HAND_INPUT_WIDTH*HAND_INPUT_HEIGHT*3/2);
     if(face_enabled)face_ir_calibration_init(user_data_dir,"assets/face_ir_calibration.conf");
@@ -626,6 +757,12 @@ static void *capture_worker(void *unused)
             int previous=current,boot=!attempted,rc,result;
             atomic_store(&source_busy,1);
             int select_only=stream_change<0&&attempted&&current>=0&&(rtsp_mode||finger_enabled||(current!=CAMERA_DVP&&target!=CAMERA_DVP));
+            /* A failed boot probe used to latch DVP offline until a full
+             * restart. Only retry on explicit selection, never on a timer
+             * or under an active encoder. A live pipe recovers via drain. */
+            if(select_only&&!rtsp_mode&&!transient&&target==CAMERA_DVP&&
+               media_camera_dvp_status()==-1&&!media_camera_probe_dvp())
+                set_dvp_online(1);
             if(select_only&&target==CAMERA_DVP&&!atomic_load(&dvp_online)) {
                 /* Keep the running preview, scaler, epoch and saved selection. */
                 atomic_store(&source_result,media_camera_dvp_status()==-2?5:6);
@@ -645,7 +782,7 @@ static void *capture_worker(void *unused)
                 }
                 pthread_mutex_unlock(&algorithm_lock);
                 if(!rc)rc=capture_rgb(target,rgb,ir_yuv,face_nv12);
-            } else rc=start_source(&target,previous,rgb,ir_yuv,face_nv12);
+            } else rc=start_source(&target,previous,rgb,ir_yuv,face_nv12,rtsp_mode||finger_enabled);
             if(!rc) {
                 current=target;publish_frame(rgb);
                 if(requested!=current)result=media_camera_dvp_status()==-2?5:6;
@@ -665,7 +802,7 @@ static void *capture_worker(void *unused)
                         if(!restored&&((target==CAMERA_DVP)!=(fallback==CAMERA_DVP))) {
                             restored=media_scale_select_preview(fallback);
                         }
-                    } else restored=start_source(&fallback,CAMERA_RGB,rgb,ir_yuv,face_nv12);
+                    } else restored=start_source(&fallback,CAMERA_RGB,rgb,ir_yuv,face_nv12,rtsp_mode||finger_enabled);
                     if(select_only&&!restored)restored=capture_rgb(fallback,rgb,ir_yuv,face_nv12);
                     if(!restored) { current=fallback;publish_frame(rgb); }
                     else stop_source();
@@ -683,7 +820,7 @@ static void *capture_worker(void *unused)
             if(health<0) {
                 fprintf(stderr,"RTSP one or more streams stalled; stopping and restoring camera mode\n");
                 stop_source();rtsp_mode=0;
-                if(start_source(&current,CAMERA_RGB,rgb,ir_yuv,face_nv12)){stop_source();current=-1;}
+                if(start_source(&current,CAMERA_RGB,rgb,ir_yuv,face_nv12,finger_enabled)){stop_source();current=-1;}
                 atomic_store(&source_current,current);atomic_store(&rtsp_state,-1);
             } else if(health>0)atomic_store(&rtsp_state,2);
         }
@@ -759,7 +896,9 @@ int main(int argc,char **argv)
     cam=1;if(media_system_start()) goto done;
     /* Leave the boot animation running while LVGL loads its assets. */
     if(KY50_LCD_RST_K13)sip_ui_set_directory(settings_dir);
+    if(KY50_LCD_RST_K13)ui_speaker_init(settings_dir);
     if(ui_init()) goto done;
+    access_set_clock(rtc_clock_display);
     rtc_clock_start();
     ui=1;ui_set_source(camera_source_name(initial));if(test) ui_show(UI_TOUCH_TEST,0);
     ui_render();
@@ -773,6 +912,10 @@ int main(int argc,char **argv)
     if(fd<0) fprintf(stderr,"TOUCH unavailable; continuing LCD display without touch\n");
     /* Device open starts both low; apply the application default once. */
     if(!factory_lights_init()) factory_light_toggle(FACTORY_LIGHT_IR);
+#if KY50_UI_VERSION == 2
+    ui_light_init(settings_dir,media_backlight,test_white_light);
+    ui_light_preview(ui_light_config()->lcd);
+#endif
     ui_factory_lights(factory_light_state(FACTORY_LIGHT_WHITE),factory_light_state(FACTORY_LIGHT_IR));
     if(pthread_create(&worker,NULL,capture_worker,NULL)) goto done;
     thread=1;
@@ -780,7 +923,7 @@ int main(int argc,char **argv)
     int eth=-1,last_draw=-1;unsigned shown=0,last_frames=0,last_shown=0;
     unsigned presented_frame=(unsigned)-1,presented_ui=(unsigned)-1;
     int presented_good=-1,presented_hand=0,presented_face=0;
-    int home_shown=0;
+    int home_shown=0,retry_display=0;
     unsigned relay_sequence=0,presented_success=0;
     uint64_t pending_id_ms=0;
     HandOverlay presented_hand_box={0},presented_face_box={0};
@@ -808,15 +951,23 @@ int main(int argc,char **argv)
             if(carrier!=eth) printf("ETHERNET carrier=%d uptime_ms=%llu\n",carrier,(unsigned long long)now);
             eth=carrier;net_next=now+500;
         }
-        if(KY50_BIOMETRICS) {
+        {
             enum ui_page visible=ui_current_page();
-            int cards=card_watch_poll(visible==UI_HOME || visible==UI_STANDBY);
-            if(atomic_exchange(&face_activity,0))ui_activity(UI_FACE_PRESENT);
-            if(atomic_exchange(&hand_activity,0))ui_activity(UI_HAND_PRESENT);
+            int keypad=visible==UI_INPUT||visible==UI_PIN_SET;
+            if(atomic_exchange(&on_keypad,keypad)!=keypad)atomic_store(&detection_gap,1);
+            int cards=card_watch_poll(visible==UI_HOME || (KY50_BIOMETRICS&&visible==UI_STANDBY) || visible==UI_CARD_SET);
+            int face=atomic_exchange(&face_activity,0),hand=atomic_exchange(&hand_activity,0);
+            if(face)ui_activity(UI_FACE_PRESENT);
+            if(hand)ui_activity(UI_HAND_PRESENT);
+#if KY50_UI_VERSION == 2
+            auto_light(ui_current_page(),now,face||hand);
+#endif
             if(cards&CARD_EVENT_ID)ui_activity(UI_ID_PRESENT);
             if(cards&CARD_EVENT_IC)ui_activity(UI_IC_PRESENT);
+            char token[33];if(card_take(token))user_ui_card(token);
         }
-        ui_idle_tick(now);
+        if(ui_current_page()==UI_BOOT)ui_boot_tick(now,atomic_load(&startup_complete));
+        else ui_idle_tick(now);
         /* Resolve wake events first so the first visible frame is current.
          * Boot and standby are opaque. Capture, detection and RTSP continue. */
         int resting=ui_current_page()==UI_STANDBY || ui_current_page()==UI_BOOT;
@@ -943,7 +1094,7 @@ int main(int argc,char **argv)
         } else if(action==UI_ACTION_TTS) {
             if(active_page==UI_TTS&&factory_tts(ui_tts_text(),ui_tts_level()))
                 ui_tts_state(TTS_FAILED);
-        } else if(action==UI_ACTION_TTS_STOP) {
+        } else if(action==UI_ACTION_TTS_STOP||action==UI_ACTION_SPEAKER_STOP) {
             factory_speaker_cancel();
         } else if(action==UI_ACTION_SPEAKER) {
             if(active_page!=UI_SPEAKER || factory_speaker(ui_speaker_level()))
@@ -1020,7 +1171,7 @@ int main(int argc,char **argv)
             uint64_t touch=touch_pending_ms();
             /* VO retains the current image. Reblending an identical camera,
              * UI and overlay wastes CPU needed by detection/feature work. */
-            int changed=snapshot_path_pending||generation!=presented_ui||touch||pending_id_ms||
+            int changed=retry_display||snapshot_path_pending||generation!=presented_ui||touch||pending_id_ms||
                 state->success_sequence!=presented_success;
             if(!resting)
                 changed=changed||count!=presented_frame||good!=presented_good||
@@ -1028,10 +1179,19 @@ int main(int argc,char **argv)
                     (show_hand&&memcmp(&drawing,&presented_hand_box,sizeof(drawing)))||
                     (show_face&&memcmp(&face_drawing,&presented_face_box,sizeof(face_drawing)));
             if(changed) {
-                last_submit_ms=submit;
                 static uint64_t last_present_us;
                 uint64_t display_begin=monotonic_us();
-                if(media_display_present(rgb,ui_pixels())) { rc=1;break; }
+                int present_rc=media_display_present(rgb,ui_pixels());
+                if(present_rc==MEDIA_DISPLAY_RETRY) {
+                    /* Keep touches and UI changes pending, including on a
+                     * static page. Rebuild from the latest frame next time. */
+                    retry_display=1;
+                    next=ui_monotonic_ms()+5;
+                    continue;
+                }
+                if(present_rc) { rc=1;break; }
+                retry_display=0;
+                last_submit_ms=submit;
                 perf_add(&ui_perf[1],monotonic_us()-display_begin);
                 uint64_t completed=monotonic_us();
                 if(!home_shown && ui_current_page()==UI_HOME) {
@@ -1093,6 +1253,9 @@ done:
     rtc_clock_stop();
     if(ui) ui_destroy();
     card_test_cancel();
+#if KY50_UI_VERSION == 2
+    if(disp)ui_light_preview(255);
+#endif
     factory_stop();
     if(disp) media_display_stop();
     if(cam) media_system_stop();

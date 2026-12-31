@@ -14,6 +14,7 @@ enum factory_light { FACTORY_LIGHT_WHITE, FACTORY_LIGHT_IR, FACTORY_LIGHT_COUNT 
 int factory_lights_init(void);
 int factory_light_toggle(enum factory_light light);
 int factory_light_state(enum factory_light light);
+int factory_light_pwm(int lcd,int level);
 /* Returns a completion message at most once, or NULL. UI thread only. */
 const char *factory_poll(void);
 void factory_stop(void);
